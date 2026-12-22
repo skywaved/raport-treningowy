@@ -167,9 +167,9 @@ const VIEWS = {
 const MORPH = ['chest', 'waist', 'belly', null, 'armRP', 'armRL', 'thighTP', 'thighTL', 'thighBP', 'thighBL', 'calf', null];
 
 export class Figure {
-  constructor() {
+  constructor(still = false) {
     this.canvas = document.createElement('canvas'); this.canvas.className = 'figure'; this.canvas.setAttribute('aria-hidden', 'true');
-    this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.still = still;
     this.S = { lvl: [0, 0, 0], amp: 0, yaw: .32, vy: 0, ty: [.92, 0, .92], dist: [5.1, 0, 5.1], solid: [0, 0, 0], morph: new Float32Array(12), to: new Float32Array(12), tape: [0, 0, 0, 0], glow: 0, sweep: 3 };
     this.drops = []; this.hosts = []; this.t0 = performance.now(); this.last = 0;
     const gl = this.gl = this.canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' });
@@ -230,8 +230,10 @@ export class Figure {
   wake() { if (!this.raf && this.gl && !this.dead) { this.last = 0; this.raf = requestAnimationFrame(t => this.tick(t)); } }
   tick(now) {
     this.raf = 0; if (document.hidden || !this.canvas.isConnected || this.seen === false) return;
+    const S = this.S, idle = !this.held && !this.drops.length && !this.sweeping && S.amp < .004 && S.glow < .02 && abs(S.vy) < .05 && !(S.tape[0] && S.tape[3] < 1) && [S.lvl, S.ty, S.dist, S.solid].every(s => abs(s[1]) < .004 && abs(s[2] - s[0]) < .002);
+    if (this.last && now - this.last < (idle ? 30 : 7)) { this.raf = requestAnimationFrame(t => this.tick(t)); return; } // w spoczynku ok. 30 klatek: mniej baterii
     const dt = this.last ? min(.04, (now - this.last) / 1000) : .016; this.last = now;
-    const S = this.S, sp = (s, k, c) => { if (this.still) { s[0] = s[2]; return; } s[1] += ((s[2] - s[0]) * k - s[1] * c) * dt; s[0] += s[1] * dt; };
+    const sp = (s, k, c) => { if (this.still) { s[0] = s[2]; return; } s[1] += ((s[2] - s[0]) * k - s[1] * c) * dt; s[0] += s[1] * dt; };
     sp(S.lvl, 46, 7.5); sp(S.ty, 60, 15); sp(S.dist, 60, 15); sp(S.solid, 70, 17);
     for (let i = 0; i < 12; i++) S.morph[i] += (S.to[i] - S.morph[i]) * (this.still ? 1 : 1 - exp(-dt * 7));
     S.amp *= exp(-dt * 1.5); S.glow *= exp(-dt * 1.1); if (this.sweeping) { S.sweep += dt * 1.7; if (S.sweep > 2.4) { this.sweeping = false; S.sweep = 3; } }

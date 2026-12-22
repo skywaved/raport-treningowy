@@ -15,6 +15,8 @@
   --warn: light-dark(oklch(.5 .17 32), oklch(.82 .13 60));
   color: var(--ink);
 }
+/* starsze przeglądarki (iPhone przed iOS 17.5) nie znają light-dark() */
+@supports not (color: light-dark(red, red)) { :root, .tint { --bg: oklch(.205 calc(.042*var(--k)) var(--h1)); --card: oklch(.262 calc(.05*var(--k)) var(--h1)); --up: oklch(.325 calc(.055*var(--k)) var(--h1)); --ink: oklch(.975 calc(.012*var(--k)) var(--h1)); --dim: oklch(.77 calc(.045*var(--k)) var(--h1)); --a: oklch(.82 .145 var(--h1)); --b: oklch(.58 .21 var(--h2)); --glass: oklch(.38 calc(.055*var(--k)) var(--h1)); --g1: oklch(.62 .045 var(--h1)); --g2: oklch(.93 .035 var(--h1)); --warn: oklch(.82 .13 60); } @media (prefers-color-scheme: light) { :root, .tint { --bg: oklch(.945 calc(.03*var(--k)) var(--h1)); --card: oklch(.99 calc(.008*var(--k)) var(--h1)); --up: oklch(.9 calc(.04*var(--k)) var(--h1)); --ink: oklch(.25 calc(.05*var(--k)) var(--h1)); --dim: oklch(.47 calc(.05*var(--k)) var(--h1)); --a: oklch(.76 .145 var(--h1)); --b: oklch(.6 .2 var(--h2)); --glass: oklch(.87 calc(.05*var(--k)) var(--h1)); --g1: oklch(.86 .025 var(--h1)); --g2: oklch(.6 .06 var(--h1)); --warn: oklch(.5 .17 32); } } }
 * { box-sizing: border-box; margin: 0; min-width: 0; }
 html { background: var(--bg); } body { background: var(--bg); min-height: 100dvh; overflow-x: clip; }
 * { scrollbar-width: thin; scrollbar-color: var(--glass) transparent; } button, input, textarea { font: inherit; color: inherit; } button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -125,7 +127,7 @@ input[type=range] { appearance: none; width: 100%; height: 48px; background: non
 @media (min-width: 1100px) { .duo-l { display: inline-flex; } }
 
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; } ::view-transition-old(root) { animation-name: vout; } ::view-transition-new(root) { animation-name: vin; } @keyframes vout { to { opacity: 0; transform: scale(.985); } } @keyframes vin { from { opacity: 0; transform: translateY(14px); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+.still, .still *, .still *::before, .still *::after, .still::view-transition-group(*), .still::view-transition-old(*), .still::view-transition-new(*) { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 .tall footer { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--card) 14px); padding: 14px 0 4px; margin-bottom: -4px; }
 
 /* posiłki i przepisy */

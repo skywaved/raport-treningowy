@@ -34,6 +34,6 @@ self.addEventListener('fetch', e => {
   const { request: r } = e, u = new URL(r.url);
   if (r.method !== 'GET') return;
   const put = res => { if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(r, copy))); } return res; };
-  if (u.origin === location.origin) e.respondWith(fetch(r).then(put).catch(() => caches.match(r, { ignoreSearch: true, ...ANY }).then(m => m || caches.match('./'))));
+  if (u.origin === location.origin) e.respondWith(fetch(r, { cache: 'no-cache' }).then(put).catch(() => caches.match(r, { ignoreSearch: true, ...ANY }).then(m => m || caches.match('./'))));
   else if (CDN.includes(u.origin)) e.respondWith(caches.match(r, ANY).then(m => m || fetch(r).then(put)));
 });

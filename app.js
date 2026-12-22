@@ -1,5 +1,5 @@
 // Start: rozpoznaje link, sesję albo demo i pokazuje właściwą stronę.
-import { html, render, useState, useEffect, useRef, Icon, Vial, Fig, Toast, toast, tint, theFigure, still } from './ui.js';
+import { html, render, useState, useEffect, useRef, Icon, Vial, Fig, Toast, toast, tint, theFigure, still, quiet, motion } from './ui.js';
 import { S, onChange, startDemo, startOwn, hasOwn, makeOwn, box, leave, DEMO } from './store.js';
 import * as cloud from './cloud.js';
 import { fromV1, today, demo as demoData } from './model.js';
@@ -23,7 +23,7 @@ export function QR({ text }) {
 export const demoBar = () => S.mode === 'demo' && !inFrame ? html`<div class="demo"><span>Demo</span><div class="seg" style=${`--n:2;--i:${S.role === 'c' ? 0 : 1}`}><i></i><a href="#/demo/podopieczny" aria-current=${S.role === 'c' ? 'page' : null}>Podopieczny</a><a href="#/demo/trener" aria-current=${S.role === 't' ? 'page' : null}>Trener</a></div></div>` : '';
 function Duo() {
   const [k, setK] = useState(0);
-  return html`<div class="duo" key=${k}><header><a class="ic" href="#/" aria-label="Wróć"><${Icon} n="back" /></a><p>Wpisz coś w telefonie i patrz na panel trenera.</p><button class="txt" onClick=${() => { localStorage.setItem(DEMO, JSON.stringify(demoData())); setK(k + 1); }}><${Icon} n="undo" s=${18} /> Od nowa</button></header>
+  return html`<div class="duo" key=${k}><header><a class="ic" href="#/" aria-label="Wróć"><${Icon} n="back" /></a><p>Wpisz coś w telefonie i patrz na panel trenera.</p>${quiet && html`<button class="txt" onClick=${() => motion(true)}><${Icon} n="day" s=${18} /> Włącz animacje</button>`}<button class="txt" onClick=${() => { localStorage.setItem(DEMO, JSON.stringify(demoData())); setK(k + 1); }}><${Icon} n="undo" s=${18} /> Od nowa</button></header>
     <div class="ph"><iframe title="Podopieczny" src=${`${home}?ramka=k#/demo/podopieczny`}></iframe></div><div class="pc"><iframe title="Trener" src=${`${home}?ramka=t#/demo/trener`}></iframe></div></div>`;
 }
 
@@ -36,7 +36,7 @@ function Welcome() {
   const back = html`<button class="txt" onClick=${() => { setV('who'); setMsg(''); }}><${Icon} n="back" s=${18} /> Wróć</button>`;
   return html`<div class="welcome tint" style=${tint('morze')}><${Fig} color="morze" level=${lvl} cls="wel" /><div class="wbox" key=${v}>
     ${v === 'who' ? html`<h1>Dziennik trenera i podopiecznego</h1><div class="who2"><button onClick=${() => live ? setV('k') : (location.hash = '/demo/podopieczny')}><${Vial} v=${.5} size=${56} color="morze"><${Icon} n="day" s=${28} /><//><b>Podopieczny</b>${!live && html`<small>demo</small>`}</button><button onClick=${async () => { if (!live) location.hash = '/demo/trener'; else if (await cloud.resume('t').catch(() => false)) show('app'); else setV('t'); }}><${Vial} v=${.5} size=${56} color="mango"><${Icon} n="users" s=${28} /><//><b>Trener</b>${!live && html`<small>demo</small>`}</button></div>
-      <div class="more2">${live && html`<a class="txt" href="#/demo">Zobacz demo</a>`}${!live && html`<a class="txt duo-l" href="#/demo">Obie strony naraz</a>`}<button class="txt" onClick=${() => hasOwn() ? (startOwn(), show('app')) : (makeOwn(null), startOwn(), show('app'))}>${hasOwn() ? 'Mój dziennik na tym urządzeniu' : 'Używaj bez trenera'}</button></div>`
+      <div class="more2">${live && html`<a class="txt" href="#/demo">Zobacz demo</a>`}${!live && html`<a class="txt duo-l" href="#/demo">Obie strony naraz</a>`}<button class="txt" onClick=${() => hasOwn() ? (startOwn(), show('app')) : (makeOwn(null), startOwn(), show('app'))}>${hasOwn() ? 'Mój dziennik na tym urządzeniu' : 'Używaj bez trenera'}</button>${quiet && html`<button class="txt" onClick=${() => motion(true)}>Włącz animacje</button>`}</div>`
     : v === 'k' ? html`<h1>Wklej link od trenera</h1><form class="form" onSubmit=${paste}><input name="l" autocomplete="off" aria-label="Link od trenera" placeholder="https://…" /><button class="btn big">Zaloguj</button></form>${back}`
     : html`<h1>${isNew ? 'Konto trenera' : 'Logowanie trenera'}</h1><form class="form" onSubmit=${login}>${isNew && html`<label>Imię<input name="name" required maxlength="60" autocomplete="given-name" /></label>`}<label>E-mail<input name="email" type="email" required autocomplete="email" /></label><label>Hasło<input name="pass" type="password" required minlength="8" autocomplete=${isNew ? 'new-password' : 'current-password'} /></label><button class="btn big" disabled=${busy}>${isNew ? 'Załóż konto' : 'Zaloguj'}</button></form><button class="txt" onClick=${() => { setNew(!isNew); setMsg(''); }}>${isNew ? 'Mam już konto' : 'Załóż konto'}</button>${back}`}
     ${msg && html`<p class="err" role="alert">${msg}</p>`}</div></div>`;

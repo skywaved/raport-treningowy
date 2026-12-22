@@ -1,5 +1,5 @@
 // Strona trenera: lista podopiecznych i karta jednego z nich.
-import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Seg, Line, Spark, toast, buzz, go, tint, copy, saveFile } from './ui.js';
+import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Seg, Line, Spark, toast, buzz, go, tint, copy, saveFile, still, motion } from './ui.js';
 import { S, put, seen, addClient, newLink, removeClient, leave } from './store.js';
 import { Eaten } from './posilki.js';
 import * as M from './model.js';
@@ -26,7 +26,7 @@ export function Trainer() {
       <button class="btn big new" onClick=${() => setOpen('add')}><${Icon} n="plus" s=${22} /> Podopieczny</button></aside>
     ${b ? html`<${Card} key=${b.id} b=${b} onBack=${home} onGone=${home} />` : html`<div class="blank"><${Vial} v=${.6} size=${150} /></div>`}
     ${open === 'add' && html`<${Add} onClose=${() => setOpen(null)} onDone=${enter} />`}
-    ${open === 'me' && html`<${Sheet} title=${S.trainer.name || 'Trener'} onClose=${() => setOpen(null)}><div class="menu">${Object.values(S.boxes).filter(x => x.archived).map(x => html`<button key=${x.id} onClick=${() => { put(x.id, 'archived', null, false); toast(`${x.name} wraca na listę`); }}><${Icon} n="undo" /> Przywróć: ${x.name}</button>`)}<button onClick=${async () => { try { await leave(); location.hash = ''; } catch { toast('Najpierw połącz się z siecią'); } }}><${Icon} n="out" /> ${S.mode === 'demo' ? 'Zakończ demo' : 'Wyloguj'}</button></div><//>`}
+    ${open === 'me' && html`<${Sheet} title=${S.trainer.name || 'Trener'} onClose=${() => setOpen(null)}><div class="menu">${Object.values(S.boxes).filter(x => x.archived).map(x => html`<button key=${x.id} onClick=${() => { put(x.id, 'archived', null, false); toast(`${x.name} wraca na listę`); }}><${Icon} n="undo" /> Przywróć: ${x.name}</button>`)}<button onClick=${() => motion(still)}><${Icon} n="day" /> ${still ? 'Włącz animacje' : 'Wyłącz animacje'}</button><button onClick=${async () => { try { await leave(); location.hash = ''; } catch { toast('Najpierw połącz się z siecią'); } }}><${Icon} n="out" /> ${S.mode === 'demo' ? 'Zakończ demo' : 'Wyloguj'}</button></div><//>`}
   </div>`;
 }
 

@@ -1,5 +1,5 @@
 // Strona podopiecznego: dziś, postępy, trener.
-import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Fig, Dial, Pad, Seg, Face, Line, toast, buzz, go, tint, theFigure, copy, saveFile, still, useHero } from './ui.js';
+import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Fig, Dial, Pad, Seg, Face, Line, toast, buzz, go, tint, theFigure, copy, saveFile, still, motion, useHero } from './ui.js';
 import { S, box, put, patchDay, addNote, seen, leave, readOwn } from './store.js';
 import * as M from './model.js';
 import { linkFor, QR, demoBar } from './app.js';
@@ -12,6 +12,11 @@ export function Client() {
   const b = box(), [tab, setTab] = useState('day'), [d, setD] = useState(today()), [open, setOpen] = useState(null);
   const news = M.unread(b, 'c'), pick = t => t !== tab && go(() => { setTab(t); scrollTo(0, 0); });
   useEffect(() => { if (tab === 'chat' && news) seen(b.id); }, [tab, news]);
+  const now = useRef(today()), [, tick] = useState(0);
+  useEffect(() => { // aplikacja otwarta przez noc: rano ma być dziś, nie wczoraj
+    const f = () => { const t = today(), old = now.current; if (document.hidden || t === old || document.querySelector('dialog[open]')) return; now.current = t; setD(x => x === old ? t : x); tick(n => n + 1); };
+    document.addEventListener('visibilitychange', f); const i = setInterval(f, 20000); return () => { document.removeEventListener('visibilitychange', f); clearInterval(i); };
+  }, []);
   const isT = d === today();
   return html`<div class="app klient tint" style=${tint(b.color)}>
     ${demoBar()}
@@ -188,6 +193,7 @@ function Me({ b, onClose }) {
     <div class="menu">${old && Object.keys(old.days).length > 0 && html`<button onClick=${() => { for (const [k, x] of Object.entries(old.days)) if (!b.days[k]) put(b.id, 'day', k, x); for (const [k, x] of Object.entries(old.weeks)) if (!b.weeks[k]) put(b.id, 'week', k, x); for (const [k, x] of Object.entries(old.meas)) if (!b.meas[k]) put(b.id, 'meas', k, x); for (const [k, x] of Object.entries(old.foods || {})) if (!b.foods[k]) put(b.id, 'food', k, x); toast('Wpisy przeniesione'); close(); }}><${Icon} n="down" /> Przenieś wpisy z tego telefonu</button>`}
       ${own ? html`<button onClick=${() => onClose('plan')}><${Icon} n="pen" /> Plan</button>` : html`<button onClick=${() => setV('dev')}><${Icon} n="phone" /> Zaloguj inne urządzenie</button>`}
       <button onClick=${() => saveFile(`raport-${today()}.csv`, M.csv(b), 'text/csv')}><${Icon} n="down" /> Pobierz dane (CSV)</button>
+      <button onClick=${() => motion(still)}><${Icon} n="day" /> ${still ? 'Włącz animacje' : 'Wyłącz animacje'}</button>
       ${ios && !navigator.standalone && html`<p class="hint l">Ikona na ekranie: Udostępnij, potem „Do ekranu początkowego”.</p>`}
       <button onClick=${async () => { try { await leave(); location.hash = ''; } catch { toast('Najpierw połącz się z siecią'); } }}><${Icon} n="out" /> ${S.mode === 'demo' ? 'Zakończ demo' : own ? 'Ekran startowy' : 'Wyloguj'}</button></div>`}<//>`;
 }

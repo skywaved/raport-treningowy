@@ -4,7 +4,11 @@ import { fmt, TINTS, clamp, plus, gap, dm, DOW, dow, done, today, day } from './
 import { Figure } from './figure.js';
 export { html, render, useState, useEffect, useRef, useLayoutEffect, useMemo };
 
-export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Ruch: domyślnie jak w systemie, a przełącznik w aplikacji (albo ?animacje w adresie) ma pierwszeństwo.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, picked = (() => { try { if (/[?&]animacje\b/.test(location.search)) { localStorage.setItem('rel.ruch', '1'); history.replaceState(history.state, '', location.pathname + location.hash); } return localStorage.getItem('rel.ruch'); } catch { return null; } })();
+export const still = picked ? picked === '0' : calm, quiet = calm && !picked;
+export const motion = on => { try { localStorage.setItem('rel.ruch', on ? '1' : '0'); } catch { /* bez pamięci */ } location.reload(); };
+document.documentElement.classList.toggle('still', still);
 export const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* brak wibracji */ } };
 export const go = fn => { if (!document.startViewTransition || still || document.hidden) return fn(); try { document.startViewTransition(() => { fn(); return new Promise(r => setTimeout(r, 0)); }); } catch { fn(); } };
 export const tint = c => { const [, a, b] = TINTS[c] || TINTS.morze; return `--h1:${a};--h2:${b}`; };
@@ -83,7 +87,7 @@ export function Tubes({ b, days, sel, onPick, small, mark }) {
 }
 
 /* ---------- sylwetka ---------- */
-let fig; export const theFigure = () => fig ||= new Figure();
+let fig; export const theFigure = () => fig ||= new Figure(still);
 const rgb = (el, name) => { const c = rgb.c ||= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }); const s = document.createElement('span'); s.style.color = `var(${name})`; el.append(s); c.clearRect(0, 0, 1, 1); c.fillStyle = '#888'; c.fillStyle = getComputedStyle(s).color; s.remove(); c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x / 255); };
 export function Fig({ color, cls = '', ...p }) {
   const ref = useRef(), f = theFigure();

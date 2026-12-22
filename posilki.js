@@ -23,11 +23,11 @@ function spit(b, d, i) {
 export function Meal({ b, d, setLive, onClose }) {
   const [v, setV] = useState({ at: 'list' }), home = () => { setLive(null); setV({ at: 'list' }); };
   const title = v.at === 'list' ? 'Posiłek' : v.at === 'weigh' ? v.f.n : v.at === 'own' ? 'Z etykiety' : v.id ? 'Przepis' : 'Nowy przepis';
-  return html`<${Sheet} title=${title} cls=${v.at === 'weigh' ? 'entry' : 'tall meal'} back=${v.at !== 'list' && home} onClose=${onClose}>${close =>
+  return html`<${Sheet} title=${title} cls=${v.at === 'weigh' ? 'entry' : 'tall meal'} back=${v.cook ? () => setV({ ...v, cook: 0 }) : v.at !== 'list' && home} onClose=${onClose}>${close =>
     v.at === 'list' ? html`<${List} b=${b} d=${d} setV=${setV} />`
     : v.at === 'weigh' ? html`<${Weigh} key=${v.f.n} b=${b} d=${d} f=${v.f} setLive=${setLive} setV=${setV} done=${close} />`
     : v.at === 'own' ? html`<${Own} b=${b} f=${v.f} onSave=${f => setV({ at: 'weigh', f })} />`
-    : html`<${Recipe} b=${b} id=${v.id} onSave=${f => setV({ at: 'weigh', f })} onGone=${home} />`}<//>`;
+    : html`<${Recipe} b=${b} id=${v.id} cook=${v.cook} setCook=${cook => setV({ ...v, cook })} onSave=${f => setV({ at: 'weigh', f })} onGone=${home} />`}<//>`;
 }
 
 function List({ b, d, setV }) {
@@ -60,9 +60,9 @@ function Own({ b, f, onSave, inline }) {
 }
 
 let draft = null; // niedokończony przepis przetrwa zamknięcie arkusza
-function Recipe({ b, id, onSave, onGone }) {
+function Recipe({ b, id, cook, setCook, onSave, onGone }) {
   const old = id && b.foods?.[id], from = old ? { n: old.n, ing: old.ing.map(i => ({ ...i, g: String(i.g) })), w: old.w ? String(old.w) : '' } : draft?.b === b.id ? draft : { n: '', ing: [], w: '' };
-  const [n, setN] = useState(from.n), [ing, setIng] = useState(from.ing), [w, setW] = useState(from.w), [q, setQ] = useState(''), [own, setOwn] = useState(null), [del, setDel] = useState(false), [cook, setCook] = useState(false), grams = useRef();
+  const [n, setN] = useState(from.n), [ing, setIng] = useState(from.ing), [w, setW] = useState(from.w), [q, setQ] = useState(''), [own, setOwn] = useState(null), [del, setDel] = useState(false), grams = useRef();
   useEffect(() => { if (!id) draft = { b: b.id, n, ing, w }; }, [n, ing, w]);
   const ok = ing.map(i => ({ ...i, g: n1(i.g) || 0 })).filter(i => i.g > 0), raw = Math.round(ok.reduce((s, i) => s + i.g, 0)), sum = ok.length ? per({ t: 'r', ing: ok, w: n1(w) || 0 }) : null;
   const add = f => { setIng([...ing, { n: f.n, g: '', k: Math.round(f.k * 10) / 10, p: Math.round(f.p * 10) / 10 }]); setQ(''); setOwn(null); setTimeout(() => { const l = grams.current?.querySelectorAll('input'); l?.[l.length - 1]?.focus(); }, 30); };
