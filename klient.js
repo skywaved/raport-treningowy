@@ -1,6 +1,6 @@
-// Strona podopiecznego: dziś, postępy, trener.
+// Strona podopiecznego: dziś i postępy.
 import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Fig, Dial, Pad, Seg, Face, Line, toast, buzz, go, tint, theFigure, copy, saveFile, still, motion, useHero } from './ui.js';
-import { S, box, put, patchDay, addNote, seen, leave, readOwn } from './store.js';
+import { S, box, put, patchDay, leave, readOwn, older } from './store.js';
 import * as M from './model.js';
 import { linkFor, QR, demoBar } from './app.js';
 import { Plan } from './trener.js';
@@ -10,8 +10,7 @@ const { fmt, signed, D, today, plus, plural, PARTS, KEYS } = M;
 /* ---------- główny widok ---------- */
 export function Client() {
   const b = box(), [tab, setTab] = useState('day'), [d, setD] = useState(today()), [open, setOpen] = useState(null);
-  const news = M.unread(b, 'c'), pick = t => t !== tab && go(() => { setTab(t); scrollTo(0, 0); });
-  useEffect(() => { if (tab === 'chat' && news) seen(b.id); }, [tab, news]);
+  const pick = t => t !== tab && go(() => { setTab(t); scrollTo(0, 0); });
   const now = useRef(today()), [, tick] = useState(0);
   useEffect(() => { // aplikacja otwarta przez noc: rano ma być dziś, nie wczoraj
     const f = () => { const t = today(), old = now.current; if (document.hidden || t === old || document.querySelector('dialog[open]')) return; now.current = t; setD(x => x === old ? t : x); tick(n => n + 1); };
@@ -20,10 +19,10 @@ export function Client() {
   const isT = d === today();
   return html`<div class="app klient tint" style=${tint(b.color)}>
     ${demoBar()}
-    <header class="top"><div>${tab === 'day' ? html`<h1 key=${d}>${isT ? 'Dziś' : M.weekday(d)}</h1><p>${isT ? `${M.weekday(d)}, ` : ''}${M.dayMonth(d)}</p>` : html`<h1>${tab === 'way' ? 'Postępy' : S.trainer.name || 'Trener'}</h1>`}</div>
+    <header class="top"><div>${tab === 'day' ? html`<h1 key=${d}>${isT ? 'Dziś' : M.weekday(d)}</h1><p>${isT ? `${M.weekday(d)}, ` : ''}${M.dayMonth(d)}</p>` : html`<h1>Postępy</h1>`}</div>
       <button class="me" onClick=${() => setOpen('me')} aria-label="Ustawienia"><${Vial} v=${.55} text=${b.name[0]} size=${46} /></button></header>
-    <main key=${tab}>${tab === 'day' ? html`<${Day} b=${b} d=${d} setD=${setD} open=${open} setOpen=${setOpen} />` : tab === 'way' ? html`<${Way} b=${b} setOpen=${setOpen} />` : html`<${Coach} b=${b} />`}</main>
-    <nav class="tabs" aria-label="Widoki">${[['day', 'day', 'Dziś'], ['way', 'chart', 'Postępy'], ['chat', 'chat', 'Trener']].slice(0, S.mode === 'own' ? 2 : 3).map(([k, i, t]) => html`<button key=${k} aria-current=${tab === k ? 'page' : null} onClick=${() => pick(k)}><span><${Icon} n=${i} />${k === 'chat' && news > 0 && html`<b class="dot">${news}</b>`}</span>${t}</button>`)}</nav>
+    <main key=${tab}>${tab === 'day' ? html`<${Day} b=${b} d=${d} setD=${setD} open=${open} setOpen=${setOpen} />` : html`<${Way} b=${b} setOpen=${setOpen} />`}</main>
+    <nav class="tabs" aria-label="Widoki">${[['day', 'day', 'Dziś'], ['way', 'chart', 'Postępy']].map(([k, i, t]) => html`<button key=${k} aria-current=${tab === k ? 'page' : null} onClick=${() => pick(k)}><span><${Icon} n=${i} /></span>${t}</button>`)}</nav>
     ${open === 'me' && html`<${Me} b=${b} onClose=${x => setOpen(x || null)} />`}
     ${open === 'plan' && html`<${Plan} b=${b} own onClose=${() => setOpen(null)} />`}
     ${open === 'week' && html`<${CheckIn} b=${b} s=${dueWeek(b) || M.weekStart(b, today())} onClose=${() => setOpen(null)} />`}
@@ -33,6 +32,14 @@ export function Client() {
     ${open?.see && html`<${WeekSheet} b=${b} s=${open.see} onClose=${() => setOpen(null)} onEdit=${() => setOpen({ week: open.see })} />`}
   </div>`;
 }
+
+// Starsze wpisy pobieramy dopiero, gdy ktoś na nie patrzy.
+export function useOlder(b, need) {
+  const want = !!need && !M.whole(b), [bad, setBad] = useState(false);
+  useEffect(() => { if (want) { setBad(false); older(b.id).catch(() => setBad(true)); } }, [want, b.id]);
+  return want ? html`<p class="hint l">${bad ? 'Starsze wpisy wymagają internetu.' : 'Wczytuję starsze wpisy…'}</p>` : '';
+}
+export const toCsv = async (b, name) => { try { await older(b.id); saveFile(`${name}-${today()}.csv`, M.csv(box(b.id)), 'text/csv'); } catch { toast('Najpierw połącz się z siecią'); } };
 
 // Tydzień do podsumowania: bieżący w ostatnim dniu albo poprzedni, jeśli został pusty.
 export function dueWeek(b) {
@@ -44,14 +51,16 @@ export function dueWeek(b) {
 /* ---------- dziś ---------- */
 function Day({ b, d, setD, open, setOpen }) {
   const x = D(b, d), P = b.plan, sup = P.sup, got = (x.s || []).filter(n => sup.some(s => s.n === n)).length, [live, setLive] = useState(null);
-  const week = M.weekStart(b, d), weeks = [], first = M.weekStart(b, Object.keys(b.days).sort()[0] || P.start); for (let s = M.weekStart(b, today()); s >= first && weeks.length < 60; s = plus(s, -7)) weeks.unshift(s); if (!weeks.includes(week)) weeks.unshift(week);
+  const week = M.weekStart(b, d), weeks = [], first = M.weekStart(b, M.firstDay(b) || P.start); for (let s = M.weekStart(b, today()); s >= first && weeks.length < 60; s = plus(s, -7)) weeks.unshift(s); if (!weeks.includes(week)) weeks.unshift(week);
+  const [far, setFar] = useState(false), roll = e => { const el = e.currentTarget; if (weeks[Math.round(el.scrollLeft / el.clientWidth)] < M.edge()) setFar(true); };
   const strip = useRef(); useEffect(() => { const el = strip.current, i = weeks.indexOf(week); if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'instant' }); }, [weeks.length]);
   const full = M.core(b, d), was = useRef({ d, full }), k = live?.k ?? x.k, level = P.kcal ? (k || 0) / P.kcal : k ? .6 : 0;
   useEffect(() => { if (was.current.d === d && full && !was.current.full) { theFigure().celebrate(); buzz([10, 60, 20, 60, 30]); } was.current = { d, full }; }, [full, d]);
   const all = ['k', 'p', 'w', ...(sup.length ? ['s'] : [])], miss = all.filter(f => f === 's' ? !got : x[f] === undefined), due = d === today() && dueWeek(b), n = M.streak(b);
+  useOlder(b, far || !M.lastDay(b));
   const row = (f, name, val, sub, bar) => html`<button class=${`met${val === null ? ' empty' : ''}`} key=${f} onClick=${() => setOpen({ day: [f] })}><span>${name}</span>${val === null ? html`<strong class="add"><${Icon} n="plus" s=${26} /></strong>` : html`<strong>${val}</strong>`}<em>${sub}</em>${bar !== undefined && html`<i><u style=${`width:${Math.min(1, bar) * 100}%`}></u></i>`}</button>`;
   return html`<section class="today">
-    <div class="strip" ref=${strip}>${weeks.map(s => html`<${Tubes} key=${s} b=${b} days=${M.weekDays(s)} sel=${d} onPick=${x => { buzz(6); setD(x); }} mark=${q => b.notes.some(n => n.by === 't' && n.day === q)} />`)}</div>
+    <div class="strip" ref=${strip} onScroll=${roll}>${weeks.map(s => html`<${Tubes} key=${s} b=${b} days=${M.weekDays(s)} sel=${d} onPick=${x => { buzz(6); setD(x); }} />`)}</div>
     <div class="stage"><${Fig} color=${b.color} level=${level} cls="hero" />
       <div class="mets">
         ${row('k', 'Kalorie', x.k === undefined ? null : html`<${Num} v=${x.k} />`, P.kcal ? `z ${fmt(P.kcal)} kcal` : 'kcal')}
@@ -59,7 +68,7 @@ function Day({ b, d, setD, open, setOpen }) {
         ${row('w', 'Waga', x.w === undefined ? null : html`<${Num} v=${x.w} d=${1} /><small>kg</small>`, wsub(b, d, x))}
         ${sup.length > 0 && row('s', 'Suplementy', got ? html`${got}<small>z ${sup.length}</small>` : null, html`<span class="pips">${sup.map(s => html`<i key=${s.n} class=${x.s?.includes(s.n) ? 'on' : ''}></i>`)}</span>`)}
       </div></div>
-    <div class="cta"><button class="btn big line" onClick=${() => setOpen({ meal: 1 })}><${Icon} n="food" s=${22} /> Posiłek</button>${due ? html`<button class="btn big" onClick=${() => setOpen('week')}>Podsumuj tydzień</button>` : miss.length ? html`<button class="btn big" onClick=${() => setOpen({ day: miss, flow: 1 })}>${miss.length === all.length ? 'Uzupełnij dzień' : 'Dokończ dzień'}</button>` : html`<p class="ok"><${Icon} n="check" /> ${n > 1 && d === today() ? `${n} ${plural(n, 'dzień', 'dni', 'dni')} z rzędu` : 'Komplet'}</p>`}</div>
+    <div class="cta"><button class="btn big line" onClick=${() => setOpen({ meal: 1 })}><${Icon} n="food" s=${22} /> Posiłek</button>${due ? html`<button class="btn big" onClick=${() => setOpen('week')}>Podsumuj tydzień</button>` : miss.length ? html`<button class="btn big" onClick=${() => setOpen({ day: miss, flow: 1 })}>${miss.length === all.length ? 'Uzupełnij dzień' : 'Dokończ dzień'}</button>` : html`<p class="ok"><${Icon} n="check" /> ${n > 1 && d === today() ? `${n > 100 && !M.whole(b) ? 'Ponad 100 dni' : `${n} ${plural(n, 'dzień', 'dni', 'dni')}`} z rzędu` : 'Komplet'}</p>`}</div>
     ${open?.meal && html`<${Meal} b=${b} d=${d} setLive=${setLive} onClose=${() => { setLive(null); setOpen(null); }} />`}
     ${open?.day && html`<${Entry} key=${open.day.join() + d} b=${b} d=${d} steps=${open.day} setLive=${setLive} onMeal=${() => { setLive(null); setOpen({ meal: 1 }); }} onClose=${() => { setLive(null); setOpen(null); }} />`}
   </section>`;
@@ -95,19 +104,19 @@ function Entry({ b, d, steps, setLive, onMeal, onClose }) {
 
 /* ---------- podsumowanie tygodnia ---------- */
 function CheckIn({ b, s, onClose }) {
-  const row = M.weekRow(b, s), [v, setV] = useState(row.v || { }), [i, setI] = useState(0), [sent, setSent] = useState(false), upd = (k, x) => setV({ ...v, [k]: x });
+  const row = M.weekRow(b, s), [v, setV] = useState(row.v || { }), [i, setI] = useState(0), [saved, setSaved] = useState(false), upd = (k, x) => setV({ ...v, [k]: x });
   const slide = (k, q, kind) => { const x = v[k] || 5; return html`<h2>${q}</h2><${Vial} v=${x / 10 * .92} size=${210}><${Face} v=${x} kind=${kind} size=${150} /><//><p class="bigv">${x}<small>/ 10</small></p><input type="range" min="1" max="10" value=${x} style=${`--v:${(x - 1) / 9 * 100}%`} aria-label=${q} onInput=${e => { buzz(4); upd(k, +e.target.value); }} />`; };
   const pages = [
     () => html`<h2>Ile treningów?</h2><div class="count"><button class="ic xl" aria-label="Mniej" onClick=${() => { buzz(6); upd('gym', Math.max(0, (v.gym ?? 3) - 1)); }}><${Icon} n="minus" s=${30} /></button><b key=${v.gym}>${v.gym ?? 3}</b><button class="ic xl" aria-label="Więcej" onClick=${() => { buzz(6); upd('gym', Math.min(30, (v.gym ?? 3) + 1)); }}><${Icon} n="plus" s=${30} /></button></div><div class="bells">${Array.from({ length: Math.min(12, v.gym ?? 3) }, (_, j) => html`<i key=${j} style=${`--d:${j * 40}ms`}></i>`)}</div>`,
     () => html`<h2>Ruch poza siłownią</h2><div class="form"><label>Kroki w tygodniu<input inputmode="numeric" value=${v.steps ?? ''} placeholder="np. 60000" onInput=${e => { const n = Number(e.target.value.replace(/\D/g, '')); upd('steps', e.target.value.trim() === '' ? undefined : Math.min(2e6, n)); }} /></label><label>Cardio<input maxlength="200" value=${v.cardio || ''} placeholder="np. 2 × 30 min" onInput=${e => upd('cardio', e.target.value)} /></label><label>Inne<input maxlength="200" value=${v.other || ''} placeholder="np. basen" onInput=${e => upd('other', e.target.value)} /></label></div>`,
     () => slide('mood', 'Jak się czujesz?', 'mood'), () => slide('sleep', 'Jak sen?', 'sleep'), () => slide('self', 'Jak oceniasz swój tydzień?', 'mood'),
-    () => html`<h2>Coś dla trenera?</h2><textarea rows="6" maxlength="2000" aria-label="Wiadomość dla trenera" placeholder="Co poszło dobrze, co przeszkadzało" onInput=${e => upd('note', e.target.value)}>${v.note || ''}</textarea>`,
+    () => html`<h2>Uwagi do tygodnia</h2><textarea rows="6" maxlength="2000" aria-label="Uwagi do tygodnia" placeholder="Co poszło dobrze, co przeszkadzało" onInput=${e => upd('note', e.target.value)}>${v.note || ''}</textarea>`,
   ];
-  const next = close => { buzz(8); if (i < pages.length - 1) { const need = { 0: ['gym', 3], 2: ['mood', 5], 3: ['sleep', 5], 4: ['self', 5] }[i]; if (need && v[need[0]] === undefined) setV({ ...v, [need[0]]: need[1] }); return setI(i + 1); } put(b.id, 'week', row.key, v); setSent(true); buzz([10, 50, 20]); setTimeout(close, still ? 900 : 1700); };
-  return html`<${Sheet} full bare title="Podsumowanie tygodnia" cls="story" onClose=${onClose}>${close => sent ? html`<div class="sent"><${Vial} v=${1} size=${170}><${Icon} n="check" s=${96} /><//><h2>Wysłane</h2></div>` : html`
+  const next = close => { buzz(8); if (i < pages.length - 1) { const need = { 0: ['gym', 3], 2: ['mood', 5], 3: ['sleep', 5], 4: ['self', 5] }[i]; if (need && v[need[0]] === undefined) setV({ ...v, [need[0]]: need[1] }); return setI(i + 1); } put(b.id, 'week', row.key, v); setSaved(true); buzz([10, 50, 20]); setTimeout(close, still ? 900 : 1700); };
+  return html`<${Sheet} full bare title="Podsumowanie tygodnia" cls="story" onClose=${onClose}>${close => saved ? html`<div class="sent"><${Vial} v=${1} size=${170}><${Icon} n="check" s=${96} /><//><h2>Zapisane</h2></div>` : html`
     <div class="prog">${pages.map((_, j) => html`<i key=${j} class=${j <= i ? 'on' : ''}></i>`)}</div>
     <div class="bar"><button class="ic" aria-label="Wstecz" style=${i ? '' : 'visibility:hidden'} onClick=${() => setI(i - 1)}><${Icon} n="back" /></button><span>Tydzień ${M.weekNo(b, s)}</span><button class="ic" aria-label="Zamknij" onClick=${close}><${Icon} n="close" /></button></div>
-    <div class="page" key=${i}>${pages[i]()}</div><footer><button class="btn big" onClick=${() => next(close)}>${i < pages.length - 1 ? 'Dalej' : 'Wyślij trenerowi'}</button></footer>`}<//>`;
+    <div class="page" key=${i}>${pages[i]()}</div><footer><button class="btn big" onClick=${() => next(close)}>${i < pages.length - 1 ? 'Dalej' : 'Zapisz'}</button></footer>`}<//>`;
 }
 
 /* ---------- pomiary: sylwetka pokazuje, gdzie przyłożyć miarkę ---------- */
@@ -135,13 +144,14 @@ export function diffs(list) { if (list.length < 2) return []; const out = []; fo
 function Way({ b, setOpen }) {
   const tr = M.trend(b), [r, setR] = useState(30), [hv, setHv] = useState(null), t = today(), list = M.measList(b), df = diffs(list).filter(x => !/L$/.test(x.k)).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3);
   const from = r ? plus(t, -r) : tr[0]?.d || plus(t, -30), first = tr.find(p => p.d >= from), last = tr[tr.length - 1], delta = first && last ? last.t - first.t : null;
-  const weeks = []; for (let s = M.weekStart(b, t); s >= b.plan.start && weeks.length < 60; s = plus(s, -7)) if (M.weekDays(s).some(d => b.days[d]) || M.weekRow(b, s).v) weeks.push(s);
-  const [all, setAll] = useState(false), [more, setMore] = useState(false);
+  const [show, setShow] = useState(4), [more, setMore] = useState(false), low = M.weekStart(b, M.firstDay(b) || t), stop = low > b.plan.start ? low : b.plan.start;
+  const weeks = []; for (let s = M.weekStart(b, t); s >= stop && weeks.length <= show; s = plus(s, -7)) if (M.weekDays(s).some(d => b.days[d]) || M.weekRow(b, s).v) weeks.push(s);
+  const note = useOlder(b, !r || show > 4 && weeks.length <= show || !M.lastDay(b));
   return html`<section class="way">
     <article class="card"><div class="hd"><div><span>Waga</span><strong>${delta === null ? '–' : html`${delta > .04 ? '+' : delta < -.04 ? '−' : ''}<${Num} v=${Math.abs(delta)} d=${1} />`}<small>kg</small></strong></div><${Seg} v=${r} set=${setR} label="Zakres" items=${[[30, '30 dni'], [90, '90'], [0, 'Całość']]} /></div>
       <${Line} pts=${tr.map(p => ({ d: p.d, v: p.w, t: p.t }))} from=${from < (tr[0]?.d || from) ? tr[0].d : from} to=${t} dots unit="kg" label="Waga" hover=${hv} setHover=${setHv} /></article>
     <article class="card body2"><button class="over" aria-label="Zobacz sylwetkę" onClick=${() => setOpen(list.length ? 'shape' : 'meas')}></button><div><span>Sylwetka</span>${df.length ? df.map(x => html`<p key=${x.k}><b>${signed(x.d)}</b><small>cm ${M.partOf(x.k).n.toLowerCase()}</small></p>`) : html`<p class="soft">${list.length ? 'Zmierz się ponownie, żeby zobaczyć zmianę.' : 'Pierwszy pomiar to punkt startu.'}</p>`}<button class="btn" onClick=${() => setOpen('meas')}><${Icon} n="tape" s=${20} /> Zmierz się</button></div><${Fig} color=${b.color} solid=${1} level=${0} ghost=${list.length > 1} morph=${morphOf(list[0]?.v, list[list.length - 1]?.v)} cls="mini" /></article>
-    <article class="card list"><span>Tygodnie</span>${(all ? weeks : weeks.slice(0, 4)).map(s => { const w = M.weekStats(b, s), c = M.weekRow(b, s).v; return html`<button key=${s} onClick=${() => setOpen({ see: s })}><b>${M.weekNo(b, s)}</b><${Tubes} small b=${b} days=${w.days} /><strong>${w.w === null ? '–' : fmt(w.w, 1)}<small>kg</small></strong><${Icon} n="right" s=${20} /></button>`; })}${weeks.length > 4 && !all && html`<button class="txt" onClick=${() => setAll(true)}>Wszystkie (${weeks.length})</button>`}</article>
+    <article class="card list"><span>Tygodnie</span>${weeks.slice(0, show).map(s => { const w = M.weekStats(b, s), c = M.weekRow(b, s).v; return html`<button key=${s} onClick=${() => setOpen({ see: s })}><b>${M.weekNo(b, s)}</b><${Tubes} small b=${b} days=${w.days} /><strong>${w.w === null ? '–' : fmt(w.w, 1)}<small>kg</small></strong><${Icon} n="right" s=${20} /></button>`; })}${note || (weeks.length > show || !M.whole(b)) && html`<button class="txt" onClick=${() => setShow(show + 26)}>Starsze tygodnie</button>`}</article>
     ${more ? html`<${More} b=${b} from=${from} hv=${hv} setHv=${setHv} />` : html`<button class="txt mid" onClick=${() => setMore(true)}>Więcej wykresów</button>`}
   </section>`;
 }
@@ -172,27 +182,21 @@ export function ShapeView({ b, cls = 'big' }) {
 }
 const Shape = ({ b, onClose }) => html`<${Sheet} full title="Sylwetka" cls="shape" onClose=${onClose}><${ShapeView} b=${b} /><//>`;
 
-/* ---------- trener: plan i rozmowa ---------- */
-export function Talk({ b, me, day, setDay }) {
-  const [t, setT] = useState(''), end = useRef(), notes = b.notes;
-  useEffect(() => { const el = end.current?.parentNode; if (el) el.scrollTop = el.scrollHeight; }, [notes.length]);
-  const send = e => { e?.preventDefault(); const x = t.trim(); if (!x) return; addNote(b.id, me, x, day || null); setT(''); setDay?.(null); buzz(10); };
-  return html`<div class="talk"><div class="msgs">${!notes.length && html`<p class="soft">${me === 't' ? 'Napisz pierwszą notatkę.' : 'Tu pojawią się notatki trenera.'}</p>`}${notes.map(n => html`<div key=${n.id} class=${`msg ${n.by === me ? 'mine' : ''}`}><p>${n.day && html`<small>${M.weekday(n.day)}, ${M.dm(n.day)}</small>`}${n.body}</p><time>${M.clock(n.at)}</time></div>`)}<span ref=${end}></span></div>
-    <form onSubmit=${send}>${day && html`<button type="button" class="tag" onClick=${() => setDay(null)}>${M.dm(day)} <${Icon} n="close" s=${14} /></button>`}<textarea rows="1" maxlength="2000" value=${t} aria-label="Wiadomość" placeholder=${me === 't' ? 'Notatka' : 'Napisz do trenera'} onInput=${e => { setT(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(140, e.target.scrollHeight) + 'px'; }} onKeyDown=${e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send(); } }}></textarea><button class="ic go" aria-label="Wyślij" disabled=${!t.trim()}><${Icon} n="send" /></button></form></div>`;
-}
-function Coach({ b }) {
-  const P = b.plan;
-  return html`<section class="coach">${P.kcal && html`<article class="card plan"><div class="q"><strong>${fmt(P.kcal)}</strong><small>kcal dziennie</small></div><div class="mac">${[['p', 'białko', 4], ['f', 'tłuszcze', 9], ['c', 'węgle', 4]].map(([k, n, e]) => P[k] ? html`<div key=${k} style=${`--w:${P[k] * e}`}><i></i><b>${P[k]} g</b><small>${n}</small></div>` : '')}</div>${P.goal && html`<p>${P.goal}</p>`}</article>`}<${Talk} b=${b} me="c" /></section>`;
+/* ---------- plan (podopieczny tylko czyta) ---------- */
+function PlanCard({ b }) {
+  const P = b.plan; if (!P.kcal && !P.goal) return '';
+  return html`<div class="plan">${P.kcal && html`<div class="q"><strong>${fmt(P.kcal)}</strong><small>kcal dziennie</small></div><div class="mac">${[['p', 'białko', 4], ['f', 'tłuszcze', 9], ['c', 'węgle', 4]].map(([k, n, e]) => P[k] ? html`<div key=${k} style=${`--w:${P[k] * e}`}><i></i><b>${P[k]} g</b><small>${n}</small></div>` : '')}</div>`}${P.goal && html`<p>${P.goal}</p>`}</div>`;
 }
 
 /* ---------- ustawienia ---------- */
 function Me({ b, onClose }) {
   const [v, setV] = useState('main'), link = linkFor(b), own = S.mode === 'own', ios = /iphone|ipad/i.test(navigator.userAgent), old = S.mode === 'cloud' && readOwn();
   return html`<${Sheet} title=${v === 'dev' ? 'Drugie urządzenie' : b.name} onClose=${onClose}>${close => v === 'dev' ? html`<${QR} text=${link} /><p class="hint">Zeskanuj telefonem, na którym chcesz się zalogować.</p><footer><button class="btn big" onClick=${() => copy(link, 'Link skopiowany')}><${Icon} n="copy" s=${20} /> Kopiuj link</button></footer>` : html`
+    <${PlanCard} b=${b} />
     <div class="tints">${Object.entries(M.TINTS).map(([k, [n]]) => html`<button key=${k} aria-pressed=${k === b.color} aria-label=${n} onClick=${() => { buzz(8); put(b.id, 'color', null, k); theFigure().splash(10); }}><${Vial} v=${.62} color=${k} size=${46} /></button>`)}</div>
     <div class="menu">${old && Object.keys(old.days).length > 0 && html`<button onClick=${() => { for (const [k, x] of Object.entries(old.days)) if (!b.days[k]) put(b.id, 'day', k, x); for (const [k, x] of Object.entries(old.weeks)) if (!b.weeks[k]) put(b.id, 'week', k, x); for (const [k, x] of Object.entries(old.meas)) if (!b.meas[k]) put(b.id, 'meas', k, x); for (const [k, x] of Object.entries(old.foods || {})) if (!b.foods[k]) put(b.id, 'food', k, x); toast('Wpisy przeniesione'); close(); }}><${Icon} n="down" /> Przenieś wpisy z tego telefonu</button>`}
       ${own ? html`<button onClick=${() => onClose('plan')}><${Icon} n="pen" /> Plan</button>` : html`<button onClick=${() => setV('dev')}><${Icon} n="phone" /> Zaloguj inne urządzenie</button>`}
-      <button onClick=${() => saveFile(`raport-${today()}.csv`, M.csv(b), 'text/csv')}><${Icon} n="down" /> Pobierz dane (CSV)</button>
+      <button onClick=${() => toCsv(b, 'raport')}><${Icon} n="down" /> Pobierz dane (CSV)</button>
       <button onClick=${() => motion(still)}><${Icon} n="day" /> ${still ? 'Włącz animacje' : 'Wyłącz animacje'}</button>
       ${ios && !navigator.standalone && html`<p class="hint l">Ikona na ekranie: Udostępnij, potem „Do ekranu początkowego”.</p>`}
       <button onClick=${async () => { try { await leave(); location.hash = ''; } catch { toast('Najpierw połącz się z siecią'); } }}><${Icon} n="out" /> ${S.mode === 'demo' ? 'Zakończ demo' : own ? 'Ekran startowy' : 'Wyloguj'}</button></div>`}<//>`;

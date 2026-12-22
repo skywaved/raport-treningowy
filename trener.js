@@ -1,13 +1,13 @@
 // Strona trenera: lista podopiecznych i karta jednego z nich.
-import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Seg, Line, Spark, toast, buzz, go, tint, copy, saveFile, still, motion } from './ui.js';
-import { S, put, seen, addClient, newLink, removeClient, leave } from './store.js';
+import { html, useState, useEffect, useRef, Icon, Num, Sheet, Vial, Tubes, Seg, Line, Spark, toast, buzz, go, tint, copy, still, motion } from './ui.js';
+import { S, put, addClient, newLink, removeClient, leave } from './store.js';
 import { Eaten } from './posilki.js';
 import * as M from './model.js';
-import { Talk, CheckView, ShapeView, series, smooth } from './klient.js';
+import { CheckView, ShapeView, series, smooth, useOlder, toCsv } from './klient.js';
 import { linkFor, QR, demoBar } from './app.js';
 const { fmt, signed, D, today, plus } = M;
 
-const list = () => Object.values(S.boxes).filter(b => !b.archived).map(b => ({ b, f: M.flags(b), n: M.unread(b, 't') })).sort((x, y) => (y.n > 0) - (x.n > 0) || (y.f[0]?.lvl || 0) - (x.f[0]?.lvl || 0) || x.b.name.localeCompare(y.b.name, 'pl'));
+const list = () => Object.values(S.boxes).filter(b => !b.archived).map(b => ({ b, f: M.flags(b).filter(x => x.lvl > 0) })).sort((x, y) => (y.f[0]?.lvl || 0) - (x.f[0]?.lvl || 0) || x.b.name.localeCompare(y.b.name, 'pl'));
 const wide = () => matchMedia('(min-width: 980px)').matches;
 
 export function Trainer() {
@@ -17,9 +17,9 @@ export function Trainer() {
   return html`<div class=${`app trener${b ? ' has' : ''}`}>${demoBar()}
     <aside><header class="top"><div><h1>Podopieczni</h1></div><button class="me" aria-label="Menu" onClick=${() => setOpen('me')}><span class="av">${(S.trainer.name || 'T')[0]}</span></button></header>
       ${all.length > 7 && html`<input class="find" type="search" placeholder="Szukaj" aria-label="Szukaj podopiecznego" value=${q} onInput=${e => setQ(e.target.value)} />`}
-      <div class="people">${rows.map(({ b: c, f, n }) => { const l = M.lastDay(c), t = M.trend(c), w = M.lastW(c), a = t.length > 1 ? t[t.length - 1].t - t[Math.max(0, t.length - 15)].t : null; return html`<button key=${c.id} class=${`person tint${c.id === id ? ' sel' : ''}`} style=${tint(c.color)} onClick=${() => enter(c.id)}>
+      <div class="people">${rows.map(({ b: c, f }) => { const l = M.lastDay(c), t = M.trend(c), w = M.lastW(c), a = t.length > 1 ? t[t.length - 1].t - t[Math.max(0, t.length - 15)].t : null; return html`<button key=${c.id} class=${`person tint${c.id === id ? ' sel' : ''}`} style=${tint(c.color)} onClick=${() => enter(c.id)}>
         <${Vial} v=${l === today() ? Math.max(.12, M.done(c, today())) : 0} text=${c.name[0]} size=${54} />
-        <span class="who"><b>${c.name}</b><small class=${f[0]?.lvl === 2 ? 'warn' : ''}>${n ? `Nowa wiadomość${n > 1 ? ` (${n})` : ''}` : f[0]?.t || `Ostatnio ${M.ago(l)}`}</small></span>
+        <span class="who"><b>${c.name}</b><small class=${f[0]?.lvl === 2 ? 'warn' : ''}>${f[0]?.t || (l ? `Ostatnio ${M.ago(l)}` : 'Jeszcze bez wpisów')}</small></span>
         <span class="wk"><${Tubes} small b=${c} days=${Array.from({ length: 7 }, (_, i) => plus(today(), i - 6))} /></span>
         <span class="wt">${w !== null && html`<b>${fmt(w, 1)}</b><small>${a === null ? 'kg' : signed(a)}</small>`}</span><${Spark} pts=${t.slice(-30)} /></button>`; })}</div>
       ${!all.length && html`<div class="nobody"><${Vial} v=${.5} size=${120} /><h2>Dodaj pierwszą osobę</h2><p>Dostaniesz link, który wystarczy jej wysłać.</p></div>`}
@@ -32,59 +32,57 @@ export function Trainer() {
 
 /* ---------- karta podopiecznego ---------- */
 function Card({ b, onBack, onGone }) {
-  const [tab, setTab] = useState('week'), [open, setOpen] = useState(null), [note, setNote] = useState(null), n = M.unread(b, 't'), big = useRef(wide()).current;
-  const tabs = [['week', 'Tydzień'], ['look', 'Analiza'], ['shape', 'Sylwetka'], ['grid', 'Arkusz'], ...(big ? [] : [['talk', 'Notatki']])];
-  useEffect(() => { if (n && (big || tab === 'talk')) { const t = setTimeout(() => seen(b.id), 1200); return () => clearTimeout(t); } }, [n, tab]);
+  const [tab, setTab] = useState('week'), [open, setOpen] = useState(null);
+  const tabs = [['week', 'Tydzień'], ['look', 'Analiza'], ['shape', 'Sylwetka'], ['grid', 'Arkusz']];
   useEffect(() => { document.querySelector('.tabs2 [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [tab]);
-  const P = b.plan, comment = d => { setNote(d); setOpen(null); if (!big) setTab('talk'); setTimeout(() => document.querySelector('.talk textarea')?.focus(), 80); };
-  return html`<main class=${`card1 tint${tab === 'talk' ? ' chatting' : ''}`} style=${tint(b.color)}>
+  const P = b.plan; useOlder(b, !M.lastDay(b));
+  return html`<main class="card1 tint" style=${tint(b.color)}>
     <header class="head"><button class="ic back" aria-label="Wróć do listy" onClick=${onBack}><${Icon} n="back" /></button><${Vial} v=${M.done(b, today())} text=${b.name[0]} size=${58} /><div><h1>${b.name}</h1><p>${P.goal || { down: 'Redukcja', keep: 'Utrzymanie', up: 'Masa' }[P.dir]}</p></div>
       <div class="acts"><button class="btn line" onClick=${() => setOpen('plan')}><${Icon} n="pen" s=${20} /><span>Plan</span></button><button class="btn line" onClick=${() => setOpen('link')}><${Icon} n="link" s=${20} /><span>Link</span></button></div></header>
-    <div class="cols"><div class="mainc"><nav class="tabs2" aria-label="Widoki">${tabs.map(([k, t]) => html`<button key=${k} aria-current=${k === tab ? 'page' : null} onClick=${() => go(() => setTab(k))}>${t}${k === 'talk' && n > 0 && html`<b class="dot">${n}</b>`}</button>`)}</nav>
-      <div class="view" key=${tab}>${tab === 'week' ? html`<${Week} b=${b} onDay=${d => setOpen({ d })} />` : tab === 'look' ? html`<${Look} b=${b} />` : tab === 'shape' ? html`<div class="shape2"><${ShapeView} b=${b} cls="wide" /></div>` : tab === 'grid' ? html`<${Grid} b=${b} onDay=${d => setOpen({ d })} />` : html`<${Talk} b=${b} me="t" day=${note} setDay=${setNote} />`}</div></div>
-      ${big && html`<aside class="side"><h2>Notatki</h2><${Talk} b=${b} me="t" day=${note} setDay=${setNote} /></aside>`}</div>
+    <div class="mainc"><nav class="tabs2" aria-label="Widoki">${tabs.map(([k, t]) => html`<button key=${k} aria-current=${k === tab ? 'page' : null} onClick=${() => go(() => setTab(k))}>${t}</button>`)}</nav>
+      <div class=${`view v-${tab}`} key=${tab}>${tab === 'week' ? html`<${Week} b=${b} onDay=${d => setOpen({ d })} />` : tab === 'look' ? html`<${Look} b=${b} />` : tab === 'shape' ? html`<div class="shape2"><${ShapeView} b=${b} cls="wide" /></div>` : html`<${Grid} b=${b} onDay=${d => setOpen({ d })} />`}</div></div>
     ${open === 'plan' && html`<${Plan} b=${b} onClose=${() => setOpen(null)} onGone=${onGone} />`}
     ${open === 'link' && html`<${Link} b=${b} onClose=${() => setOpen(null)} />`}
-    ${open?.d && html`<${DaySheet} b=${b} d=${open.d} onClose=${() => setOpen(null)} onNote=${() => comment(open.d)} />`}
+    ${open?.d && html`<${DaySheet} b=${b} d=${open.d} onClose=${() => setOpen(null)} />`}
   </main>`;
 }
 
-const Pager = ({ b, s, setS }) => { const cur = M.weekStart(b, today()), first = M.weekStart(b, Object.keys(b.days).sort()[0] || today()); return html`<div class="pager"><button class="ic" aria-label="Poprzedni tydzień" disabled=${s <= first} onClick=${() => setS(plus(s, -7))}><${Icon} n="left" /></button><b>Tydzień ${M.weekNo(b, s)}</b><small>${M.dm(s)} – ${M.dm(plus(s, 6))}</small><button class="ic" aria-label="Następny tydzień" disabled=${s >= cur} onClick=${() => setS(plus(s, 7))}><${Icon} n="right" /></button></div>`; };
+const Pager = ({ b, s, setS }) => { const cur = M.weekStart(b, today()), first = M.weekStart(b, M.firstDay(b) || today()); return html`<div class="pager"><button class="ic" aria-label="Poprzedni tydzień" disabled=${s <= first} onClick=${() => setS(plus(s, -7))}><${Icon} n="left" /></button><b>Tydzień ${M.weekNo(b, s)}</b><small>${M.dm(s)} – ${M.dm(plus(s, 6))}</small><button class="ic" aria-label="Następny tydzień" disabled=${s >= cur} onClick=${() => setS(plus(s, 7))}><${Icon} n="right" /></button></div>`; };
 
 function Week({ b, onDay }) {
   const [s, setS] = useState(() => M.weekStart(b, today())), w = M.weekStats(b, s), P = b.plan, top = Math.max(P.kcal || 0, ...M.vals(b, w.days, 'k'), 1) * 1.08, f = s === M.weekStart(b, today()) ? M.flags(b) : [], c = M.weekRow(b, s).v || (M.gap(s, today()) < 7 ? M.weekRow(b, plus(s, -7)).v : null), old = !M.weekRow(b, s).v && c;
-  const V = (v, d = 0) => v === null ? '–' : html`<${Num} v=${v} d=${d} />`;
-  return html`<${Pager} b=${b} s=${s} setS=${setS} />
+  const note = useOlder(b, plus(s, -7) < M.edge()), V = (v, d = 0) => v === null ? '–' : html`<${Num} v=${v} d=${d} />`;
+  return html`<${Pager} b=${b} s=${s} setS=${setS} />${note}
     ${f.length > 0 && html`<div class="flags">${f.map(x => html`<span key=${x.t} class=${x.lvl === 2 ? 'warn' : ''}>${x.t}</span>`)}</div>`}
     <div class="trio"><div><strong>${V(w.w, 1)}<small>kg</small></strong><small>${w.dw === null ? 'średnia waga' : `${signed(w.dw, 2)} kg do poprzedniego`}</small></div><div><strong>${V(w.k)}<small>kcal</small></strong><small>${P.kcal && w.k !== null ? `plan ${fmt(P.kcal)}` : 'średnio dziennie'}</small></div><div><strong>${V(w.p)}<small>g</small></strong><small>${P.p ? `białko, plan ${P.p}` : 'białko'}</small></div></div>
-    <div class="bars" style=${`--goal:${(P.kcal || 0) / top * 100}%`}>${P.kcal && html`<hr />`}${w.days.map(d => { const x = D(b, d), off = d > today(); return html`<button key=${d} disabled=${off} class=${`${d === today() ? 'now' : ''}`} onClick=${() => onDay(d)} aria-label=${`${M.weekday(d)}, ${x.k === undefined ? 'brak kalorii' : fmt(x.k) + ' kcal'}`}><i><u style=${`height:${(x.k || 0) / top * 100}%`}></u></i><b>${M.DOW3[M.dow(d)]}</b><span>${x.k === undefined ? '–' : fmt(x.k)}</span><small>${x.p === undefined ? ' ' : `${x.p} g`}</small><small>${x.w === undefined ? ' ' : fmt(x.w, 1)}</small>${b.notes.some(n => n.day === d) && html`<s></s>`}</button>`; })}</div>
+    <div class="bars" style=${`--goal:${(P.kcal || 0) / top * 100}%`}>${P.kcal && html`<hr />`}${w.days.map(d => { const x = D(b, d), off = d > today(); return html`<button key=${d} disabled=${off} class=${`${d === today() ? 'now' : ''}`} onClick=${() => onDay(d)} aria-label=${`${M.weekday(d)}, ${x.k === undefined ? 'brak kalorii' : fmt(x.k) + ' kcal'}`}><i><u style=${`height:${(x.k || 0) / top * 100}%`}></u></i><b>${M.DOW3[M.dow(d)]}</b><span>${x.k === undefined ? '–' : fmt(x.k)}</span><small>${x.p === undefined ? ' ' : `${x.p} g`}</small><small>${x.w === undefined ? ' ' : fmt(x.w, 1)}</small></button>`; })}</div>
     <article class="card"><span>${old ? 'Podsumowanie poprzedniego tygodnia' : 'Podsumowanie'}</span><${CheckView} v=${c} /></article>`;
 }
 
 function Look({ b }) {
-  const [r, setR] = useState(30), [hv, setHv] = useState(null), [on, setOn] = useState(['w', 'k', 'p']), t = today(), tr = M.trend(b), first = Object.keys(b.days).sort()[0] || t, from = r && plus(t, -r) > first ? plus(t, -r) : first;
+  const [r, setR] = useState(30), [hv, setHv] = useState(null), [on, setOn] = useState(['w', 'k', 'p']), t = today(), tr = M.trend(b), first = M.firstDay(b) || t, note = useOlder(b, !r), from = r && plus(t, -r) > first ? plus(t, -r) : first;
   const s = M.slope(b), w = M.lastW(b), need = M.tdee(b), span = Math.min(28, M.gap(first, t) + 1), days = Array.from({ length: span }, (_, i) => plus(t, -i)), reg = days.filter(d => M.core(b, d)).length, P = b.plan;
   const wk = f => Object.keys(b.weeks).filter(d => b.weeks[d][f] !== undefined).sort().map(d => ({ d: plus(d, 6), v: b.weeks[d][f] }));
   const all = { w: ['Waga', 'kg', () => tr.map(p => ({ d: p.d, v: p.w, t: p.t })), 1], k: ['Kalorie', 'kcal', () => smooth(series(b, 'k')), 0, P.kcal], p: ['Białko', 'g', () => smooth(series(b, 'p')), 0, P.p], steps: ['Kroki', 'tygodniowo', () => wk('steps'), 0], gym: ['Treningi', 'w tygodniu', () => wk('gym'), 0], sleep: ['Sen', '/ 10', () => wk('sleep'), 0], mood: ['Samopoczucie', '/ 10', () => wk('mood'), 0] };
   return html`<div class="trio"><div><strong>${s === null ? '–' : signed(s * 7, 2)}<small>kg</small></strong><small>tempo tygodniowe${s !== null && w ? `, ${signed(s * 7 / w * 100, 1)}%` : ''}</small></div><div><strong>${need === null ? '–' : html`≈${fmt(need)}`}<small>kcal</small></strong><small>${need === null ? 'zapotrzebowanie: za mało danych' : 'szacowane zapotrzebowanie'}</small></div><div><strong>${reg}<small>z ${span} dni</small></strong><small>pełne wpisy</small></div></div>
-    <div class="filt"><${Seg} v=${r} set=${setR} label="Zakres" items=${[[30, '30 dni'], [90, '90'], [0, 'Całość']]} /><div class="picks">${Object.entries(all).map(([k, [n]]) => html`<button key=${k} aria-pressed=${on.includes(k)} onClick=${() => setOn(on.includes(k) ? on.filter(x => x !== k) : Object.keys(all).filter(x => x === k || on.includes(x)))}>${n}</button>`)}</div></div>
+    ${note}<div class="filt"><${Seg} v=${r} set=${setR} label="Zakres" items=${[[30, '30 dni'], [90, '90'], [0, 'Całość']]} /><div class="picks">${Object.entries(all).map(([k, [n]]) => html`<button key=${k} aria-pressed=${on.includes(k)} onClick=${() => setOn(on.includes(k) ? on.filter(x => x !== k) : Object.keys(all).filter(x => x === k || on.includes(x)))}>${n}</button>`)}</div></div>
     ${on.map(k => { const [n, u, get, d, g] = all[k], pts = get(), h = hv && pts.reduce((a, p) => !a || Math.abs(M.gap(p.d, hv)) < Math.abs(M.gap(a.d, hv)) ? p : a, null); return html`<article class="card" key=${k}><div class="hd"><span>${n}</span></div><${Line} pts=${pts} from=${from} to=${t} d=${d} unit=${u} target=${g} dots=${k.length < 2} height=${k === 'w' ? 220 : 150} label=${n} hover=${h?.d || null} setHover=${setHv} /></article>`; })}
     ${need !== null && html`<p class="hint l">Zapotrzebowanie liczone z ostatnich 21 dni: średnie kalorie i zmiana wagi, 7700 kcal na kilogram.</p>`}`;
 }
 
 function Grid({ b, onDay }) {
-  const [n, setN] = useState(6), cur = M.weekStart(b, today()), first = M.weekStart(b, Object.keys(b.days).sort()[0] || today()), ws = []; for (let s = cur; s >= first; s = plus(s, -7)) ws.push(s);
-  return html`<div class="hd"><span></span><button class="btn line" onClick=${() => saveFile(`${b.name}-${today()}.csv`, M.csv(b), 'text/csv')}><${Icon} n="down" s=${20} /> CSV</button></div><div class="scroll"><table><thead><tr><th>Dzień</th><th>kcal</th><th>Białko</th><th>Waga</th><th>Suple</th></tr></thead>
+  const [n, setN] = useState(6), cur = M.weekStart(b, today()), first = M.weekStart(b, M.firstDay(b) || today()), ws = []; for (let s = cur; s >= first; s = plus(s, -7)) ws.push(s);
+  const note = useOlder(b, ws[Math.min(n, ws.length) - 1] < M.edge());
+  return html`<div class="hd"><span></span><button class="btn line" onClick=${() => toCsv(b, b.name)}><${Icon} n="down" s=${20} /> CSV</button></div><div class="scroll"><table><thead><tr><th>Dzień</th><th>kcal</th><th>Białko</th><th>Waga</th><th>Suple</th></tr></thead>
     ${ws.slice(0, n).map(s => { const w = M.weekStats(b, s), c = M.weekRow(b, s).v; return html`<tbody key=${s}><tr class="wkr"><th>Tydzień ${M.weekNo(b, s)}</th><td>${w.k === null ? '' : `śr. ${fmt(w.k)}`}</td><td>${w.p === null ? '' : `${fmt(w.p)}`}</td><td>${w.w === null ? '' : fmt(w.w, 1)}</td><td>${c?.gym !== undefined ? `${c.gym} tr.` : ''}</td></tr>
-      ${w.days.filter(d => d <= today()).map(d => { const x = D(b, d); return html`<tr key=${d} onClick=${() => onDay(d)}><th><button>${M.DOW3[M.dow(d)]} ${M.dm(d)}</button>${b.notes.some(q => q.day === d) && html`<s></s>`}</th><td>${x.k === undefined ? '' : fmt(x.k)}</td><td>${x.p ?? ''}</td><td>${x.w === undefined ? '' : fmt(x.w, 1)}</td><td>${x.s ? `${x.s.length}/${Math.max(x.s.length, b.plan.sup.length)}` : ''}</td></tr>`; })}</tbody>`; })}</table></div>${ws.length > n && html`<button class="txt mid" onClick=${() => setN(n + 12)}>Starsze tygodnie</button>`}`;
+      ${w.days.filter(d => d <= today()).map(d => { const x = D(b, d); return html`<tr key=${d} onClick=${() => onDay(d)}><th><button>${M.DOW3[M.dow(d)]} ${M.dm(d)}</button></th><td>${x.k === undefined ? '' : fmt(x.k)}</td><td>${x.p ?? ''}</td><td>${x.w === undefined ? '' : fmt(x.w, 1)}</td><td>${x.s ? `${x.s.length}/${Math.max(x.s.length, b.plan.sup.length)}` : ''}</td></tr>`; })}</tbody>`; })}</table></div>${note}${ws.length > n && !note && html`<button class="txt mid" onClick=${() => setN(n + 12)}>Starsze tygodnie</button>`}`;
 }
 
-function DaySheet({ b, d, onClose, onNote }) {
-  const x = D(b, d), P = b.plan, ns = b.notes.filter(n => n.day === d);
+function DaySheet({ b, d, onClose }) {
+  const x = D(b, d), P = b.plan;
   return html`<${Sheet} title=${`${M.weekday(d)}, ${M.dm(d)}`} onClose=${onClose}><div class="trio"><div><strong>${x.k === undefined ? '–' : fmt(x.k)}</strong><small>kcal${P.kcal && x.k !== undefined ? `, ${signed(x.k - P.kcal, 0) || '0'}` : ''}</small></div><div><strong>${x.p ?? '–'}</strong><small>g białka${P.p && x.p !== undefined ? `, ${signed(x.p - P.p, 0) || '0'}` : ''}</small></div><div><strong>${x.w === undefined ? '–' : fmt(x.w, 1)}</strong><small>kg</small></div></div>
     <${Eaten} b=${b} m=${x.m} />
-    ${P.sup.length > 0 && html`<div class="tags">${P.sup.map(s => html`<span key=${s.n} class=${x.s?.includes(s.n) ? 'on' : ''}>${s.n}</span>`)}</div>`}
-    ${ns.map(n => html`<blockquote key=${n.id}>${n.body}<small>${n.by === 't' ? 'Ty' : b.name}, ${M.clock(n.at)}</small></blockquote>`)}<footer><button class="btn big" onClick=${onNote}><${Icon} n="chat" s=${20} /> Skomentuj dzień</button></footer><//>`;
+    ${P.sup.length > 0 && html`<div class="tags">${P.sup.map(s => html`<span key=${s.n} class=${x.s?.includes(s.n) ? 'on' : ''}>${s.n}</span>`)}</div>`}<//>`;
 }
 
 /* ---------- plan, link, nowa osoba ---------- */

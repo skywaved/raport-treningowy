@@ -1,5 +1,5 @@
 // Działa bez internetu: własne pliki najpierw z sieci, biblioteki i krój z pamięci.
-const CACHE = 'raport-3';
+const CACHE = 'raport-4';
 const OWN = ['./', 'style.css', 'app.js', 'ui.js', 'model.js', 'store.js', 'cloud.js', 'config.js', 'klient.js', 'trener.js', 'figure.js', 'food.js', 'posilki.js', 'manifest.webmanifest', 'icon-192.png'];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Geologica:wght@300..800&display=swap';
 const JS = 'https://cdn.jsdelivr.net/npm/';

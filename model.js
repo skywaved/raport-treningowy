@@ -102,6 +102,11 @@ export const lastW = (b, before = '9999') => { const k = Object.keys(b.days).fil
 export const lastDay = b => Object.keys(b.days).filter(d => d <= today()).sort().pop() || null;
 export const measList = b => Object.keys(b.meas).sort().map(date => ({ date, v: b.meas[date] }));
 
+// Ostatnie 16 tygodni jest zawsze pod ręką. Starsze wpisy schodzą z serwera dopiero, gdy ktoś na nie patrzy.
+export const edge = () => plus(today(), -112);
+export const whole = b => !!b.all || !b.first || b.first >= edge();
+export const firstDay = b => { let m = b.first || null; for (const d in b.days) if (!m || d < m) m = d; return m; };
+
 // 0..1: ile z dzisiejszych rzeczy jest wpisane
 export function done(b, d) {
   const x = D(b, d), n = b.plan.sup.length;
@@ -134,28 +139,23 @@ export function tdee(b, n = 21) {
   return s === null || k.length < 10 ? null : Math.round((mean(k) - s * 7700) / 10) * 10;
 }
 
-// Na co trener ma spojrzeć, od najważniejszego. Krótko, po ludzku.
+// lvl 2: czerwone ostrzeżenie, tylko długa cisza. lvl 1: drobna uwaga, także na liście. lvl 0: sam fakt, tylko w karcie.
+// Stojącej wagi nie zgłaszamy: to może być rekompozycja, a tego nie mierzymy.
 export function flags(b) {
   const out = [], t = today(), last = lastDay(b), P = b.plan;
-  if (!last) return [{ lvl: 1, t: 'Jeszcze bez wpisów' }];
-  const quiet = gap(last, t); if (quiet >= 2) out.push({ lvl: 2, t: `Brak wpisów od ${quiet} dni` });
+  if (!last) return [b.first ? { lvl: 2, t: 'Brak wpisów od ponad 3 miesięcy' } : { lvl: 1, t: 'Jeszcze bez wpisów' }];
+  const quiet = gap(last, t); if (quiet >= 2) out.push({ lvl: quiet >= 5 ? 2 : 1, t: `Brak wpisów od ${quiet} dni` });
   const s = slope(b), w = lastW(b), pc = s !== null && w ? s * 7 / w * 100 : null;
-  if (pc !== null) {
-    if (P.dir === 'down' && pc < -1) out.push({ lvl: 2, t: `Szybki spadek: ${fmt(-pc, 1)}% tygodniowo` });
-    else if (P.dir === 'down' && pc > -.12) out.push({ lvl: 2, t: 'Waga stoi od 3 tygodni' });
-    else if (P.dir === 'up' && pc > .6) out.push({ lvl: 2, t: `Szybki wzrost: ${fmt(pc, 1)}% tygodniowo` });
-    else if (P.dir === 'up' && pc < .05) out.push({ lvl: 2, t: 'Masa nie rośnie' });
-  }
+  if (pc !== null && pc < -2) out.push({ lvl: 1, t: `Bardzo szybki spadek: ${fmt(-pc, 1)}% tygodniowo` });
   const wk = Array.from({ length: 7 }, (_, i) => plus(t, -1 - i));
   const k = vals(b, wk, 'k'), p = vals(b, wk, 'p');
-  if (P.p && p.length >= 4) { const low = p.filter(x => x < P.p * .9).length; if (low >= 4) out.push({ lvl: 1, t: `Mało białka w ${low} z ${p.length} dni` }); }
-  if (P.kcal && k.length >= 4) { const m = mean(k) - P.kcal; if (Math.abs(m) > P.kcal * .08) out.push({ lvl: 1, t: `Kalorie ${signed(m, 0)} dziennie względem planu` }); }
+  if (P.p && p.length >= 4) { const low = p.filter(x => x < P.p * .9).length; if (low >= 4) out.push({ lvl: 0, t: `Mało białka w ${low} z ${p.length} dni` }); }
+  if (P.kcal && k.length >= 4) { const m = mean(k) - P.kcal; if (Math.abs(m) > P.kcal * .08) out.push({ lvl: 0, t: `Kalorie ${signed(m, 0)} dziennie względem planu` }); }
   const wr = Object.keys(b.weeks).sort().pop(), c = wr && gap(wr, t) < 14 ? b.weeks[wr] : null;
-  if (c?.sleep && c.sleep <= 4) out.push({ lvl: 1, t: `Słaby sen: ${c.sleep}/10` });
-  if (c?.mood && c.mood <= 4) out.push({ lvl: 1, t: `Słabe samopoczucie: ${c.mood}/10` });
+  if (c?.sleep && c.sleep <= 4) out.push({ lvl: 0, t: `Słaby sen: ${c.sleep}/10` });
+  if (c?.mood && c.mood <= 4) out.push({ lvl: 0, t: `Słabe samopoczucie: ${c.mood}/10` });
   return out.sort((a, z) => z.lvl - a.lvl);
 }
-export const unread = (b, me) => { const seen = me === 't' ? b.seenT : b.seenC; return b.notes.filter(n => n.by !== me && (!seen || n.at > seen)).length; };
 
 export function csv(b) {
   const rows = [['data', 'kcal', 'białko', 'waga', 'suplementy', 'posiłki']], q = s => `"${String(s ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
@@ -168,7 +168,7 @@ export function demo() {
   const t = today(), db = { made: t, trainer: { id: 't', name: 'Marek' }, me: 'ola', clients: {} };
   const rnd = seed => () => { seed = (seed * 16807) % 2147483647; return (seed & 0xfffffff) / 0x10000000; };
   const mk = (id, name, color, o) => {
-    const r = rnd(o.seed), start = plus(t, -o.len + 1), b = { id, name, color, plan: cleanPlan({ start, ...o.plan }), days: {}, weeks: {}, meas: {}, foods: {}, notes: [], seenT: null, seenC: null, link: 'demo' };
+    const r = rnd(o.seed), start = plus(t, -o.len + 1), b = { id, name, color, plan: cleanPlan({ start, ...o.plan }), days: {}, weeks: {}, meas: {}, foods: {}, link: 'demo' };
     let water = 0;
     for (let i = 0; i < o.len - (o.quiet || 0); i++) {
       const d = plus(start, i), last = i === o.len - 1; if (!last && r() < (o.skip || .03)) continue;
@@ -179,15 +179,14 @@ export function demo() {
     }
     for (let i = 0; i + 7 <= o.len - (o.quiet || 0); i += 7) b.weeks[plus(start, i)] = { gym: 3 + Math.round(r()), steps: Math.round((52 + r() * 22)) * 1000, mood: Math.round(6 + r() * 3), sleep: o.sleep && i + 14 > o.len ? 4 : Math.round(6 + r() * 3), self: Math.round(6 + r() * 3), cardio: '2 × 30 min' };
     (o.meas || []).forEach((v, i, a) => { b.meas[plus(start, Math.round(i * (o.len - 6) / Math.max(1, a.length - 1)))] = v; });
-    (o.notes || []).forEach(([by, back, body, dd]) => { const at = new Date(); at.setDate(at.getDate() - back); at.setHours(9 + back % 9, 12 + back * 7 % 40); b.notes.push({ id: id + b.notes.length, by, body, day: dd ? plus(t, -dd) : null, at: at.toISOString() }); });
-    b.notes.sort((x, y) => x.at < y.at ? -1 : 1); b.seenT = o.seen ? new Date().toISOString() : null;
+    Object.keys(b.weeks).sort().reverse().forEach((k, i) => { if (o.notes?.[i]) b.weeks[k].note = o.notes[i]; });
     db.clients[id] = b;
   };
   const sup = [{ n: 'Omega 3', d: '1 porcja' }, { n: 'Witamina D', d: '2000 j.' }, { n: 'Kreatyna', d: '5 g' }, { n: 'Woda', d: 'min. 2,5 l' }];
   const M = (a, k = 1) => Object.fromEntries(KEYS.map((key, i) => [key, Math.round(a[i] * k * 10) / 10]));
   mk('ola', 'Ola', 'morze', { seed: 41, len: 40, from: 71.8, perDay: -.062, part: 1, plan: { kcal: 1900, p: 125, f: 62, c: 210, dir: 'down', goal: 'Redukcja, mocniejsze nogi', sup },
     meas: [M([94, 76.5, 84, 29, 28.6, 31, 30.5, 59.5, 59, 41.5, 41, 37.5]), M([93, 75, 82, 29, 28.7, 31.2, 30.6, 58.6, 58.2, 41, 40.6, 37.3]), M([92.4, 73.6, 80.2, 29.2, 28.9, 31.6, 31, 57.8, 57.5, 40.6, 40.2, 37.2])],
-    notes: [['t', 12, 'Świetny tydzień. Dołóż 15 minut spaceru po treningu.'], ['c', 5, 'Kolano lekko ciągnie przy wykrokach.', 5], ['t', 4, 'Zamień wykroki na wejścia na skrzynię, niska wysokość.'], ['c', 0, 'Dziś kolacja na mieście, mogę przekroczyć kalorie.', 0]] });
+    notes: ['Kolano lekko ciągnie przy wykrokach. Reszta bez problemu.', 'Dobry tydzień, głodna tylko wieczorami.'] });
   const ola = db.clients.ola, g = rnd(23), base = n => { const f = BASE.find(f => f.n === n); return { n, k: f.k, p: f.p }; }, rec = (n, w, ...i) => ({ t: 'r', n, w, ing: i.map(([a, q]) => ({ ...base(a), g: q })) });
   ola.foods = {
     carb: rec('Carbonara', 1180, ['Makaron suchy', 400], ['Boczek wędzony', 150], ['Jajko', 220], ['Parmezan', 60]),
@@ -196,10 +195,10 @@ export function demo() {
   };
   const dish = (r, q) => { const f = ola.foods[r] || base(r), v = per(f); return { n: f.n, g: q, k: Math.round(v.k * q / 100), p: Math.round(v.p * q / 100), ...(ola.foods[r] ? { r } : {}) }; };
   for (let i = 0; i < 12; i++) { const x = ola.days[plus(t, -i)]; if (!x) continue; x.m = [dish('owsianka', 380 + Math.round(g() * 40)), dish(i % 3 === 1 ? 'carb' : 'curry', 360 + Math.round(g() * 60)), ...(i ? [dish('Skyr naturalny', 150)] : [])]; if (!i) { x.k = x.m.reduce((s, m) => s + m.k, 0); x.p = x.m.reduce((s, m) => s + m.p, 0); } }
-  mk('tomek', 'Tomek', 'mango', { seed: 77, len: 54, from: 94.6, perDay: -.075, stall: 1, over: .11, seen: 1, plan: { kcal: 2400, p: 180, f: 75, c: 250, dir: 'down', goal: 'Zejść poniżej 88 kg', sup: sup.slice(0, 3) },
-    meas: [M([112, 98, 104, 36, 35.6, 39, 38.4, 63, 62.5, 46, 45.8, 41]), M([110.5, 95, 100, 36, 35.7, 39.3, 38.7, 62, 61.6, 45.6, 45.2, 40.8])], notes: [['t', 9, 'Sprawdźmy wagę kuchenną, kalorie wyglądają na zaniżone.'], ['c', 8, 'Racja, nie liczyłem oliwy.']] });
-  mk('kuba', 'Kuba', 'las', { seed: 15, len: 33, from: 72.1, perDay: .036, lowP: .8, seen: 1, plan: { kcal: 3100, p: 160, f: 90, c: 410, dir: 'up', goal: 'Masa, plecy i ramiona', sup }, meas: [M([98, 80, 82, 33, 32.8, 36, 35.5, 57, 56.6, 41, 41, 37]), M([99.4, 80.4, 82.6, 33.6, 33.3, 36.8, 36.2, 57.9, 57.6, 41.4, 41.3, 37.4])] });
-  mk('magda', 'Magda', 'malina', { seed: 102, len: 47, from: 66.4, perDay: -.04, sleep: 1, plan: { kcal: 1750, p: 115, f: 58, c: 190, dir: 'down', goal: 'Forma na wiosnę', sup: sup.slice(1) }, notes: [['c', 1, 'Mało śpię, dużo pracy w tym tygodniu.']] });
-  mk('piotr', 'Piotr', 'wrzos', { seed: 9, len: 26, quiet: 4, from: 83.2, perDay: -.02, seen: 1, plan: { kcal: 2600, p: 165, f: 80, c: 305, dir: 'keep', goal: 'Utrzymanie, bieganie', sup: sup.slice(0, 2) } });
+  mk('tomek', 'Tomek', 'mango', { seed: 77, len: 54, from: 94.6, perDay: -.075, stall: 1, over: .11, plan: { kcal: 2400, p: 180, f: 75, c: 250, dir: 'down', goal: 'Zejść poniżej 88 kg', sup: sup.slice(0, 3) },
+    meas: [M([112, 98, 104, 36, 35.6, 39, 38.4, 63, 62.5, 46, 45.8, 41]), M([110.5, 95, 100, 36, 35.7, 39.3, 38.7, 62, 61.6, 45.6, 45.2, 40.8])], notes: ['Nie liczyłem oliwy, od poniedziałku dopisuję.'] });
+  mk('kuba', 'Kuba', 'las', { seed: 15, len: 33, from: 72.1, perDay: .036, lowP: .8, plan: { kcal: 3100, p: 160, f: 90, c: 410, dir: 'up', goal: 'Masa, plecy i ramiona', sup }, meas: [M([98, 80, 82, 33, 32.8, 36, 35.5, 57, 56.6, 41, 41, 37]), M([99.4, 80.4, 82.6, 33.6, 33.3, 36.8, 36.2, 57.9, 57.6, 41.4, 41.3, 37.4])] });
+  mk('magda', 'Magda', 'malina', { seed: 102, len: 47, from: 66.4, perDay: -.04, sleep: 1, plan: { kcal: 1750, p: 115, f: 58, c: 190, dir: 'down', goal: 'Forma na wiosnę', sup: sup.slice(1) }, notes: ['Mało śpię, dużo pracy w tym tygodniu.'] });
+  mk('piotr', 'Piotr', 'wrzos', { seed: 9, len: 26, quiet: 6, from: 83.2, perDay: -.02, plan: { kcal: 2600, p: 165, f: 80, c: 305, dir: 'keep', goal: 'Utrzymanie, bieganie', sup: sup.slice(0, 2) } });
   return db;
 }

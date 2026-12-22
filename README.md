@@ -1,6 +1,6 @@
 # Dziennik trenera i podopiecznego
 
-Podopieczny wpisuje kalorie, białko, wagę i pomiary na telefonie. Trener widzi to od razu, analizuje i odpisuje. Zamiast wspólnego arkusza.
+Podopieczny wpisuje kalorie, białko, wagę i pomiary na telefonie. Trener widzi to od razu i analizuje. Zamiast wspólnego arkusza.
 
 **Demo** (przykładowe dane, bez logowania): [obie strony naraz](https://skywaved.github.io/raport-treningowy/#/demo) · [podopieczny](https://skywaved.github.io/raport-treningowy/#/demo/podopieczny) · [trener](https://skywaved.github.io/raport-treningowy/#/demo/trener)
 
@@ -8,7 +8,8 @@ Podopieczny wpisuje kalorie, białko, wagę i pomiary na telefonie. Trener widzi
 
 - Trener zakłada konto e-mailem i hasłem, dodaje podopiecznego i wysyła mu link albo kod QR.
 - Podopieczny otwiera link i jest zalogowany. Bez hasła. Link można w każdej chwili wymienić, wtedy stary przestaje działać.
-- Trener czyta wpisy, ustawia plan i pisze notatki. Wpisów podopiecznego nie zmienia.
+- Trener czyta wpisy i ustawia plan. Wpisów podopiecznego nie zmienia.
+- To dziennik, nie komunikator: w aplikacji nie ma wiadomości. Podopieczny może dopisać uwagi do podsumowania tygodnia.
 - Każdy trener widzi tylko swoich podopiecznych. Pilnuje tego baza (Row Level Security w `schema.sql`), nie strona.
 - Bez internetu można dalej wpisywać. Zmiany wyślą się po powrocie sieci.
 

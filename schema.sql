@@ -2,7 +2,7 @@
 -- Wklej całość w SQL Editor i uruchom raz.
 --
 -- Kto co widzi:
---   trener        tylko swoich podopiecznych, ich wpisy czyta, plan i notatki pisze
+--   trener        tylko swoich podopiecznych, ich wpisy czyta, plan pisze
 --   podopieczny   tylko siebie, wpisy pisze, plan czyta
 --   bez logowania nic
 -- Podopieczny loguje się linkiem. Link zawiera losowy klucz (122 bity), który
@@ -26,8 +26,7 @@ create table public.clients (
   color text not null default 'morze' check (char_length(color) <= 20),
   plan jsonb not null default '{}' check (jsonb_typeof(plan) = 'object' and pg_column_size(plan) < 8000),
   archived boolean not null default false,
-  seen_t timestamptz,
-  seen_c timestamptz,
+  first_day date, -- pierwszy wpis; aplikacja wie z tego, czy jest starsza historia
   created_at timestamptz not null default now()
 );
 create index on public.clients (trainer_id);
@@ -52,6 +51,7 @@ create table public.days (
   w numeric(5, 1) check (w between 20 and 400),
   s jsonb not null default '[]' check (jsonb_typeof(s) = 'array' and pg_column_size(s) < 2000),
   m jsonb not null default '[]' check (jsonb_typeof(m) = 'array' and pg_column_size(m) < 16000),
+  at timestamptz not null default now(),
   primary key (client_id, day)
 );
 
@@ -59,6 +59,7 @@ create table public.weeks (
   client_id uuid not null references public.clients (id) on delete cascade,
   day date not null,
   v jsonb not null default '{}' check (jsonb_typeof(v) = 'object' and pg_column_size(v) < 6000),
+  at timestamptz not null default now(),
   primary key (client_id, day)
 );
 
@@ -66,6 +67,7 @@ create table public.measures (
   client_id uuid not null references public.clients (id) on delete cascade,
   day date not null,
   v jsonb not null default '{}' check (jsonb_typeof(v) = 'object' and pg_column_size(v) < 2000),
+  at timestamptz not null default now(),
   primary key (client_id, day)
 );
 
@@ -74,18 +76,33 @@ create table public.foods (
   client_id uuid not null references public.clients (id) on delete cascade,
   id uuid not null,
   v jsonb not null check (jsonb_typeof(v) = 'object' and pg_column_size(v) < 16000),
+  at timestamptz not null default now(),
   primary key (client_id, id)
 );
 
-create table public.notes (
-  id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references public.clients (id) on delete cascade,
-  by text not null check (by in ('t', 'c')),
-  body text not null check (char_length(body) between 1 and 2000),
-  day date,
-  at timestamptz not null default now()
-);
-create index on public.notes (client_id, at);
+-- Kolumna at mówi, kiedy wiersz się zmienił. Aplikacja pobiera raz ostatnie tygodnie, a potem tylko zmiany.
+-- Dlatego wpisów się nie kasuje: usunięty wpis to pusty wiersz, inaczej drugie urządzenie by się nie dowiedziało.
+create function app.touch() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.at := clock_timestamp();
+  return new;
+end $$;
+create trigger touch before insert or update on public.days for each row execute function app.touch();
+create trigger touch before insert or update on public.weeks for each row execute function app.touch();
+create trigger touch before insert or update on public.measures for each row execute function app.touch();
+create trigger touch before insert or update on public.foods for each row execute function app.touch();
+create function app.first_day() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.clients set first_day = new.day where id = new.client_id and (first_day is null or first_day > new.day);
+  return null;
+end $$;
+create trigger first_day after insert on public.days for each row execute function app.first_day();
+create index on public.days (at);
+create index on public.weeks (at);
+create index on public.measures (at);
+create index on public.foods (at);
 
 /* ---------- kim jestem ---------- */
 create function app.my_client() returns uuid
@@ -105,8 +122,14 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.clients x where x.id = c and x.trainer_id = auth.uid())
 $$;
 
+-- moi podopieczni: liczone raz na zapytanie, nie dla każdego wiersza
+create function app.my_people() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select x.id from public.clients x where x.trainer_id = auth.uid()
+$$;
+
 revoke all on all functions in schema app from public;
-grant execute on function app.my_client(), app.my_trainer(), app.coaches(uuid) to authenticated;
+grant execute on function app.my_client(), app.my_trainer(), app.my_people(), app.coaches(uuid) to authenticated;
 
 /* ---------- link logowania ---------- */
 create function app.make_key() returns trigger
@@ -146,30 +169,26 @@ begin
   return t;
 end $$;
 
--- Jedyne, co podopieczny zmienia na swojej karcie: kolor i znacznik przeczytania.
-create function public.client_prefs(new_color text default null, seen boolean default false) returns void
+-- Jedyne, co podopieczny zmienia na swojej karcie: kolor.
+create function public.client_prefs(new_color text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.clients set
-    color = coalesce(new_color, color),
-    seen_c = case when seen then now() else seen_c end
-  where id = app.my_client();
+  update public.clients set color = coalesce(new_color, color) where id = app.my_client();
 end $$;
 
-revoke all on function public.claim_link(text), public.reset_link(uuid), public.client_prefs(text, boolean) from public, anon;
-grant execute on function public.claim_link(text), public.reset_link(uuid), public.client_prefs(text, boolean) to authenticated;
+revoke all on function public.claim_link(text), public.reset_link(uuid), public.client_prefs(text) from public, anon;
+grant execute on function public.claim_link(text), public.reset_link(uuid), public.client_prefs(text) to authenticated;
 
 /* ---------- uprawnienia ---------- */
 revoke all on public.trainers, public.clients, public.client_keys, public.client_devices,
-  public.days, public.weeks, public.measures, public.foods, public.notes from anon, authenticated;
+  public.days, public.weeks, public.measures, public.foods from anon, authenticated;
 grant select, insert on public.trainers to authenticated;
 grant update (name) on public.trainers to authenticated;
 grant select, delete on public.clients to authenticated;
 grant insert (id, name, color, plan) on public.clients to authenticated;
-grant update (name, color, plan, archived, seen_t) on public.clients to authenticated;
+grant update (name, color, plan, archived) on public.clients to authenticated;
 grant select on public.client_keys to authenticated;
-grant select, insert, update, delete on public.days, public.weeks, public.measures, public.foods to authenticated;
-grant select, insert, delete on public.notes to authenticated;
+grant select, insert, update on public.days, public.weeks, public.measures, public.foods to authenticated;
 
 alter table public.trainers enable row level security;
 alter table public.clients enable row level security;
@@ -179,7 +198,6 @@ alter table public.days enable row level security;
 alter table public.weeks enable row level security;
 alter table public.measures enable row level security;
 alter table public.foods enable row level security;
-alter table public.notes enable row level security;
 
 create policy read_trainer on public.trainers for select to authenticated
   using (id = (select auth.uid()) or id = (select app.my_trainer()));
@@ -198,39 +216,32 @@ create policy drop_client on public.clients for delete to authenticated
   using (trainer_id = (select auth.uid()));
 
 create policy read_key on public.client_keys for select to authenticated
-  using (client_id = (select app.my_client()) or app.coaches(client_id));
+  using (client_id = (select app.my_client()) or client_id in (select app.my_people()));
 
 create policy read_days on public.days for select to authenticated
-  using (client_id = (select app.my_client()) or app.coaches(client_id));
+  using (client_id = (select app.my_client()) or client_id in (select app.my_people()));
 create policy write_days on public.days for all to authenticated
   using (client_id = (select app.my_client())) with check (client_id = (select app.my_client()));
 
 create policy read_weeks on public.weeks for select to authenticated
-  using (client_id = (select app.my_client()) or app.coaches(client_id));
+  using (client_id = (select app.my_client()) or client_id in (select app.my_people()));
 create policy write_weeks on public.weeks for all to authenticated
   using (client_id = (select app.my_client())) with check (client_id = (select app.my_client()));
 
 create policy read_measures on public.measures for select to authenticated
-  using (client_id = (select app.my_client()) or app.coaches(client_id));
+  using (client_id = (select app.my_client()) or client_id in (select app.my_people()));
 create policy write_measures on public.measures for all to authenticated
   using (client_id = (select app.my_client())) with check (client_id = (select app.my_client()));
 
 create policy read_foods on public.foods for select to authenticated
-  using (client_id = (select app.my_client()) or app.coaches(client_id));
+  using (client_id = (select app.my_client()) or client_id in (select app.my_people()));
 create policy write_foods on public.foods for all to authenticated
   using (client_id = (select app.my_client())) with check (client_id = (select app.my_client()));
-
-create policy read_notes on public.notes for select to authenticated
-  using (client_id = (select app.my_client()) or app.coaches(client_id));
-create policy add_note on public.notes for insert to authenticated
-  with check ((by = 'c' and client_id = (select app.my_client())) or (by = 't' and app.coaches(client_id)));
-create policy drop_note on public.notes for delete to authenticated
-  using ((by = 'c' and client_id = (select app.my_client())) or (by = 't' and app.coaches(client_id)));
 
 /* ---------- zmiany na żywo ---------- */
 do $$ begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     alter publication supabase_realtime add table
-      public.clients, public.days, public.weeks, public.measures, public.foods, public.notes;
+      public.clients, public.days, public.weeks, public.measures, public.foods;
   end if;
 end $$;

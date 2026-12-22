@@ -10,14 +10,15 @@ export const still = picked ? picked === '0' : calm, quiet = calm && !picked;
 export const motion = on => { try { localStorage.setItem('rel.ruch', on ? '1' : '0'); } catch { /* bez pamięci */ } location.reload(); };
 document.documentElement.classList.toggle('still', still);
 export const buzz = ms => { try { navigator.vibrate?.(ms); } catch { /* brak wibracji */ } };
-export const go = fn => { if (!document.startViewTransition || still || document.hidden) return fn(); try { document.startViewTransition(() => { fn(); return new Promise(r => setTimeout(r, 0)); }); } catch { fn(); } };
+// Przejście jest ozdobą: jeśli przeglądarka zwleka z klatką, ekran i tak się zmienia.
+export const go = fn => { if (!document.startViewTransition || still || document.hidden) return fn(); let done = false; const once = () => { if (!done) { done = true; fn(); } }; setTimeout(once, 400); try { const t = document.startViewTransition(() => { once(); return new Promise(r => setTimeout(r, 0)); }); t.ready.catch(() => { }); t.finished.catch(() => { }); } catch { once(); } };
 export const tint = c => { const [, a, b] = TINTS[c] || TINTS.morze; return `--h1:${a};--h2:${b}`; };
 
 const P = {
   food: 'M7 3.500v6a2.500 2.500 0 0 1-5 0v-6M4.500 3.500V20.500M17 20.500V3.500c-2.500 1-4 3.700-4 7.500v2.500h4', find: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L20 20',
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', left: 'M14.5 5.5L8 12l6.5 6.5', right: 'M9.5 5.5L16 12l-6.5 6.5', close: 'M6 6l12 12M18 6L6 18', back: 'M20 12H5M11 5.5L4.5 12l6.5 6.5',
-  day: 'M12 3.5c3.6 4.2 5.8 7.2 5.8 10.2a5.8 5.8 0 0 1-11.6 0c0-3 2.2-6 5.8-10.2z', chart: 'M4 17.5l5-6 4 3.5 7-9', chat: 'M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2z',
-  link: 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1.2 1.200M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1.2-1.2', copy: 'M9 9h10v10H9zM5 15V5h10', share: 'M12 15V4M8 7.500L12 3.500l4 4M6 11.500H5v8.500h14v-8.500h-1', send: 'M5 12h13M12.5 6l6 6-6 6',
+  day: 'M12 3.5c3.6 4.2 5.8 7.2 5.8 10.2a5.8 5.8 0 0 1-11.6 0c0-3 2.2-6 5.8-10.2z', chart: 'M4 17.5l5-6 4 3.5 7-9', 
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1.2 1.200M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1.2-1.2', copy: 'M9 9h10v10H9zM5 15V5h10', share: 'M12 15V4M8 7.500L12 3.500l4 4M6 11.500H5v8.500h14v-8.500h-1',
   users: 'M9 11.500a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.500c.6-3.4 3.2-5.2 6.5-5.200s5.9 1.8 6.5 5.200M16 5a3.3 3.3 0 0 1 0 6.200M18 14.700c2 .7 3.2 2.4 3.6 4.8', more: 'M5.5 12h.01M12 12h.01M18.5 12h.01', back2: 'M20 6H9.500L4 12l5.5 6H20zM12 9.500l5 5M17 9.500l-5 5', tape: 'M3.5 9h17v7.500h-17zM7 9v3M10.5 9v4M14 9v3M17.5 9v4', pen: 'M5 19l1-4L16.5 4.500l3 3L9 18z', trash: 'M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7', phone: 'M8 3.500h8a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM11 17.500h2', down: 'M12 4v11M8 11.500l4 4 4-4M5 19.500h14', out: 'M14 5H6v14h8M11 12h9M16.5 8l4 4-4 4', undo: 'M8 5L4 9l4 4M4 9h9a6 6 0 0 1 0 12H9',
 };
 export const Icon = ({ n, s = 24 }) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=${n === 'more' ? 3 : 1.9} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${P[n]} /></svg>`;
@@ -77,12 +78,12 @@ export function Vial({ v = 0, size = 44, text, color, children, name }) {
 }
 
 /* ---------- tydzień w probówkach ---------- */
-export function Tubes({ b, days, sel, onPick, small, mark }) {
+export function Tubes({ b, days, sel, onPick, small }) {
   const t = today();
   return html`<div class=${`tubes${small ? ' small' : ''}`}>${days.map(d => {
     const v = done(b, d), off = d > t, El = onPick ? 'button' : 'span';
     return h(El, { key: d, class: `tube${d === sel ? ' sel' : ''}${d === t ? ' now' : ''}${off ? ' off' : ''}`, disabled: onPick && off, onClick: onPick && (() => onPick(d)), 'aria-label': onPick ? `${day(d).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}, ${Math.round(v * 100)}%` : undefined, 'aria-pressed': onPick ? d === sel : undefined },
-      !small && html`<small>${DOW[dow(d)]}</small>`, html`<i><u style=${`height:${v * 100}%`}></u></i>`, !small && html`<em>${day(d).getDate()}</em>`, mark?.(d) && html`<s></s>`);
+      !small && html`<small>${DOW[dow(d)]}</small>`, html`<i><u style=${`height:${v * 100}%`}></u></i>`, !small && html`<em>${day(d).getDate()}</em>`);
   })}</div>`;
 }
 
@@ -143,28 +144,30 @@ export function Face({ v = 5, kind = 'mood', size = 64 }) {
 }
 
 /* ---------- wykres liniowy z wodzikiem ---------- */
+// Kilka lat na jednym wykresie: zamiast tysięcy kropek średnie z tygodnia, a przy wielu latach z dłuższych okresów.
+const dayNo = s => Date.UTC(+s.slice(0, 4), s.slice(5, 7) - 1, +s.slice(8, 10)) / 864e5, avg = (a, f) => a.reduce((s, p) => s + f(p), 0) / a.length;
+const thin = (a, size) => { if (a.length <= 400) return a; const g = new Map(); for (const p of a) { const n = Math.floor(dayNo(p.d) / size); g.has(n) ? g.get(n).push(p) : g.set(n, [p]); } return [...g.values()].map(q => ({ ...q[q.length - 1], v: avg(q, p => p.v), ...(q[0].t === undefined ? {} : { t: avg(q, p => p.t) }) })); };
 export function Line({ pts, from, to, d = 1, unit = '', target, height = 190, hover, setHover, dots, label }) {
   const box = useRef(), [w, setW] = useState(0), [dom, setDom] = useState(null), cur = useRef(null), raf = useRef(), id = useMemo(() => 'l' + ++uid, []);
   useLayoutEffect(() => { const f = () => setW(box.current?.clientWidth || 0); f(); const r = new ResizeObserver(f); r.observe(box.current); return () => r.disconnect(); }, []);
-  const vis = pts.filter(p => p.d >= from && p.d <= to), ys = vis.flatMap(p => p.t === undefined ? [p.v] : [p.v, p.t]).concat(target ?? []);
-  const base = pts[0]?.d || from, X = s => gap(base, s);
+  const X = dayNo, size = Math.max(7, Math.ceil(gap(from, to) / 130)), vis = thin(pts.filter(p => p.d >= from && p.d <= to), size), long = gap(from, to) > 400, when = s => long ? `${s.slice(5, 7)}.${s.slice(0, 4)}` : dm(s), ys = vis.flatMap(p => p.t === undefined ? [p.v] : [p.v, p.t]).concat(target ?? []);
   const lo = ys.length ? Math.min(...ys) : 0, hi = ys.length ? Math.max(...ys) : 1, padY = (hi - lo || 1) * .14;
   const goal = [X(from), Math.max(X(to), X(from) + 1), lo - padY, hi + padY];
   useEffect(() => { cancelAnimationFrame(raf.current); const a = cur.current; if (!a || still || document.hidden) { cur.current = goal; setDom(goal); return; } const t0 = performance.now(), f = t => { const k = Math.min(1, (t - t0) / 520), e = 1 - (1 - k) ** 4; cur.current = a.map((x, i) => x + (goal[i] - x) * e); setDom(cur.current); if (k < 1) raf.current = requestAnimationFrame(f); }; raf.current = requestAnimationFrame(f); return () => cancelAnimationFrame(raf.current); }, [goal.join()]);
   const H = height, L = 4, R = 46, T = 14, B = 24, [x0, x1, y0, y1] = dom || goal, px = x => L + (x - x0) / (x1 - x0) * (w - L - R), py = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
-  const line = f => pts.map((p, i) => `${i ? 'L' : 'M'}${px(X(p.d)).toFixed(1)} ${py(f(p)).toFixed(1)}`).join(''), f = p => p.t ?? p.v, main = line(f), last = vis[vis.length - 1];
+  const on = pts.filter(p => X(p.d) >= x0 - 14 && X(p.d) <= x1 + 14), draw = thin(on, size), line = f => draw.map((p, i) => `${i ? 'L' : 'M'}${px(X(p.d)).toFixed(1)} ${py(f(p)).toFixed(1)}`).join(''), f = p => p.t ?? p.v, main = line(f), last = vis[vis.length - 1];
   const near = e => { const r = box.current.getBoundingClientRect(), x = x0 + (e.clientX - r.left - L) / (w - L - R) * (x1 - x0); let b = null; for (const p of vis) if (!b || Math.abs(X(p.d) - x) < Math.abs(X(b.d) - x)) b = p; setHover?.(b?.d || null); };
-  const hp = hover && vis.find(p => p.d === hover), step = (() => { const s = (y1 - y0) / 3, m = 10 ** Math.floor(Math.log10(s)); return [1, 2, 5, 10].map(q => q * m).find(q => q >= s) || s; })(), ticks = []; for (let y = Math.ceil(y0 / step) * step; y < y1; y += step) ticks.push(y);
-  const shown = hp || last, tx = [0, .5, 1].map(q => plus(base, Math.round(x0 + (x1 - x0) * q)));
+  const wk = s => Math.floor(dayNo(s) / size), hp = hover && (vis.find(p => p.d === hover) || long && vis.find(p => wk(p.d) === wk(hover))), step = (() => { const s = (y1 - y0) / 3, m = 10 ** Math.floor(Math.log10(s)); return [1, 2, 5, 10].map(q => q * m).find(q => q >= s) || s; })(), ticks = []; for (let y = Math.ceil(y0 / step) * step; y < y1; y += step) ticks.push(y);
+  const shown = hp || last, tx = [0, .5, 1].map(q => new Date(Math.round(x0 + (x1 - x0) * q) * 864e5).toISOString().slice(0, 10));
   return html`<div class="line" ref=${box} style=${`height:${H}px`} tabindex="0" role="img" aria-label=${`${label || 'Wykres'}${last ? `, ostatnio ${fmt(f(last), d)} ${unit}` : ', brak danych'}`} onPointerMove=${near} onPointerDown=${near} onPointerLeave=${() => setHover?.(null)}
     onKeyDown=${e => { const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!s || !vis.length) return; e.preventDefault(); const i = hp ? vis.indexOf(hp) : vis.length; setHover?.(vis[clamp(i + s, 0, vis.length - 1)].d); }} onBlur=${() => setHover?.(null)}>
     ${w > 0 && html`<svg width=${w} height=${H}><defs><linearGradient id=${id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--a)" stop-opacity=".34" /><stop offset="1" stop-color="var(--a)" stop-opacity="0" /></linearGradient><clipPath id=${id + 'c'}><rect x="0" y="0" width=${w - R + 6} height=${H} /></clipPath></defs>
       ${ticks.map(y => html`<g key=${y.toFixed(3)}><line x1=${L} x2=${w - R} y1=${py(y)} y2=${py(y)} class="grid" /><text x=${w - R + 10} y=${py(y) + 4}>${fmt(y, step < 1 ? 1 : 0)}</text></g>`)}
-      ${tx.map((s, i) => html`<text key=${i} x=${[L, (L + w - R) / 2, w - R][i]} y=${H - 4} text-anchor=${['start', 'middle', 'end'][i]}>${dm(s)}</text>`)}
-      <g clip-path=${`url(#${id}c)`}>${pts.length > 1 && html`<path d=${`${main}L${px(X(pts[pts.length - 1].d))} ${H - B}L${px(X(pts[0].d))} ${H - B}Z`} fill=${`url(#${id})`} class="area" />`}
+      ${tx.map((s, i) => html`<text key=${i} x=${[L, (L + w - R) / 2, w - R][i]} y=${H - 4} text-anchor=${['start', 'middle', 'end'][i]}>${when(s)}</text>`)}
+      <g clip-path=${`url(#${id}c)`}>${draw.length > 1 && html`<path d=${`${main}L${px(X(draw[draw.length - 1].d))} ${H - B}L${px(X(draw[0].d))} ${H - B}Z`} fill=${`url(#${id})`} class="area" />`}
       ${dots && vis.map(p => html`<circle key=${p.d} cx=${px(X(p.d))} cy=${py(p.v)} r="2.6" class="dot" />`)}${target !== undefined && target !== null && html`<line x1=${L} x2=${w - R} y1=${py(target)} y2=${py(target)} class="goal" />`}
       <path d=${main} class="ln" pathLength="1" /></g>
       ${shown && html`<g class="cur">${hp && html`<line x1=${px(X(hp.d))} x2=${px(X(hp.d))} y1=${T - 6} y2=${H - B} class="hair" />`}<circle cx=${px(X(shown.d))} cy=${py(f(shown))} r="6" class="end" /></g>`}</svg>
-      ${hp && html`<div class="tip" style=${`left:${clamp(px(X(hp.d)), 52, w - 60)}px`}><b>${fmt(hp.v, d)}</b> ${unit}<small>${dm(hp.d)}</small></div>`}`}${!vis.length && html`<p class="none">Brak danych</p>`}</div>`;
+      ${hp && html`<div class="tip" style=${`left:${clamp(px(X(hp.d)), 52, w - 60)}px`}><b>${fmt(hp.v, d)}</b> ${unit}<small>${dm(hp.d)}${long ? `.${hp.d.slice(0, 4)}` : ''}</small></div>`}`}${!vis.length && html`<p class="none">Brak danych</p>`}</div>`;
 }
 export const Spark = ({ pts, w = 96, h: hh = 34 }) => { if (pts.length < 2) return html`<svg width=${w} height=${hh}></svg>`; const ys = pts.map(p => p.t), lo = Math.min(...ys), hi = Math.max(...ys), s = hi - lo || 1, xy = pts.map((p, i) => [3 + i / (pts.length - 1) * (w - 9), 4 + (1 - (p.t - lo) / s) * (hh - 8)]); return html`<svg class="spark" width=${w} height=${hh} aria-hidden="true"><path d=${'M' + xy.map(q => q.map(z => z.toFixed(1)).join(' ')).join('L')} /><circle cx=${xy[xy.length - 1][0]} cy=${xy[xy.length - 1][1]} r="3" /></svg>`; };
