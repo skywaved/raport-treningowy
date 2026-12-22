@@ -86,7 +86,7 @@ nav a[aria-current] { background: rgb(21 17 15 / .13); }
 .load { margin-top: 12px; font-size: 18px; font-weight: 600; }
 .facts { display: grid; gap: 10px; text-align: right; align-content: start; }
 .facts dt { font-size: 14px; }
-.facts dd { font-weight: 700; font-size: 17px; }
+.facts dd { font-weight: 700; font-size: 17px; white-space: nowrap; }
 .facts .mac { display: flex; gap: 14px; justify-content: flex-end; }
 .weekbar { display: flex; align-items: center; gap: 6px 14px; padding: 0 var(--gut) 12px; flex-wrap: wrap; }
 .weekbar p { font-weight: 700; font-size: 17px; margin-right: auto; }
@@ -270,6 +270,9 @@ dialog .row + .note { margin-top: 12px; }
 #toast.show { transform: translate(-50%, 0); visibility: visible; }
 #toast button { border: 0; border-radius: 99px; background: var(--mark); color: #15110f; font-weight: 700; min-height: 36px; padding: 0 14px; }
 
+@media (max-width: 1000px) {
+  .facts, .brand i { display: none; }
+}
 @media (max-width: 760px) {
   :root { --nav: calc(62px + env(safe-area-inset-bottom, 0px)); }
   nav { position: fixed; z-index: 30; inset: auto 0 0; margin: 0; gap: 0; justify-content: space-around; background: var(--bg); color: var(--ink); padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
@@ -280,13 +283,11 @@ dialog .row + .note { margin-top: 12px; }
   nav a svg { transition: transform .3s cubic-bezier(.3,1.7,.5,1), color .2s; }
   .stage { height: 306px; }
   h1 { font-size: clamp(25px, 7vw, 30px); }
-  .brand i { display: none; }
   #prev, #next { display: none; }
   .band.entry { padding-top: 24px; }
   .hero { padding-bottom: 12px; }
   .over { display: block; }
   .load { margin-top: 6px; font-size: 16px; }
-  .facts { display: none; }
   .weekbar { padding-bottom: 6px; }
   .three { grid-template-columns: 1fr; gap: 26px; }
   .fld { display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 12px; }
