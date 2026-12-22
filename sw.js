@@ -1,27 +1,28 @@
-// Działa bez internetu: własne pliki najpierw z sieci, biblioteki i kroje z pamięci.
-const CACHE = 'raport-2';
-const OWN = ['./', 'style.css', 'app.js', 'barbell.js', 'manifest.webmanifest', 'icon-192.png'];
-const FONTS = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap';
-const THREE = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+// Działa bez internetu: własne pliki najpierw z sieci, biblioteki i krój z pamięci.
+const CACHE = 'raport-3';
+const OWN = ['./', 'style.css', 'app.js', 'ui.js', 'model.js', 'store.js', 'cloud.js', 'config.js', 'klient.js', 'trener.js', 'figure.js', 'food.js', 'posilki.js', 'manifest.webmanifest', 'icon-192.png'];
+const FONTS = 'https://fonts.googleapis.com/css2?family=Geologica:wght@300..800&display=swap';
+const JS = 'https://cdn.jsdelivr.net/npm/';
 const CDN = ['https://cdn.jsdelivr.net', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 const ANY = { ignoreVary: true };       // Google Fonts odpowiada z nagłówkiem Vary
 
-async function store(c, url) {
-  const res = await fetch(url);
-  if (res.ok) await c.put(url, res.clone());
-  return res;
+async function store(c, url) { const r = await fetch(url); if (r.ok) await c.put(url, r.clone()); return r; }
+async function lib(c, url, seen = new Set()) { // moduł razem z tym, co importuje
+  if (seen.has(url)) return; seen.add(url);
+  const t = await (await store(c, url)).text();
+  await Promise.all([...t.matchAll(/(?:from|import)\s*["'](\/npm\/[^"']+)["']/g)].map(m => lib(c, new URL(m[1], url).href, seen)));
 }
-// Już pierwsza wizyta zapisuje krój i bibliotekę 3D. Brak którejś z nich nie blokuje reszty.
-async function extras(c) {
+async function fonts(c) {
   const css = await (await store(c, FONTS)).text();
-  const files = [...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map(m => m[1]);
-  await Promise.allSettled([THREE, ...files].map(u => store(c, u)));
+  await Promise.allSettled([...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map(m => store(c, m[1])));
 }
+async function accounts(c) { if (/KEY = '[^']/.test(await (await c.match('config.js')).text())) await lib(c, JS + '@supabase/supabase-js@2.49.4/+esm'); }
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE);
   await c.addAll(OWN);
-  await extras(c).catch(() => {});
+  await lib(c, JS + 'htm@3.1.1/preact/standalone.module.js').catch(() => { });
+  await Promise.allSettled([fonts(c), lib(c, JS + 'qrcode-generator@1.4.4/+esm'), accounts(c)]); // brak któregoś nie blokuje reszty
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
