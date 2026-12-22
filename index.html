@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Raport treningowy</title>
+<meta name="description" content="Dziennik kalorii, białka, wagi i obwodów z raportem tygodniowym dla trenera. Każdy wpisany dzień dokłada talerz na sztangę.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff4f1f">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#dzien">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#15110f"/><circle cx="20" cy="20" r="13.5" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="20" cy="20" r="4.6" fill="#fff"/></svg>
+    <b id="who">Raport</b>
+  </a>
+  <nav id="nav" aria-label="Sekcje">
+    <a href="#dzien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 6v12M17 6v12M4 9v6M20 9v6"/></svg>Dzień</a>
+    <a href="#tydzien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-7"/></svg>Tydzień</a>
+    <a href="#pomiary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zM7 8v4M11 8v3M15 8v4M19 8v3"/></svg>Pomiary</a>
+    <a href="#droga"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6 6 4-3 8 9M21 12v6h-6"/></svg>Droga</a>
+  </nav>
+  <div class="acts">
+    <button class="btn" id="b-share" type="button">Dla trenera</button>
+    <button class="btn round" id="b-menu" type="button" aria-label="Więcej opcji"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section class="hero" id="dzien">
+    <div class="stage" id="stage"><canvas id="bar" aria-hidden="true"></canvas></div>
+    <div class="over">
+      <div>
+        <h1>Konsekwencja deklasuje perfekcję.</h1>
+        <p class="load" id="load" aria-live="polite"></p>
+      </div>
+      <dl class="facts" id="facts"></dl>
+    </div>
+    <div class="weekbar" id="weekbar"></div>
+    <div class="days" id="days" role="group" aria-label="Dni tygodnia"></div>
+  </section>
+
+  <section class="band start" id="start" hidden>
+    <h2>Zacznij od planu od trenera</h2>
+    <p>Wpisz cel, makro i suplementy. Potem zostają trzy liczby dziennie: kalorie, białko i waga. Średnie i sumy liczą się same.</p>
+    <div class="row">
+      <button class="btn big" type="button" data-do="plan">Ustaw plan</button>
+      <button class="btn big line" type="button" data-do="paste">Mam link z danymi</button>
+      <button class="btn big line" type="button" data-do="demo">Zobacz demo</button>
+    </div>
+  </section>
+
+  <div id="app">
+    <section class="band entry" aria-labelledby="daytitle">
+      <div class="head">
+        <h2 id="daytitle"></h2>
+        <div class="row tight">
+          <button class="btn round line" id="prev" type="button" aria-label="Poprzedni dzień"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="btn line" id="today" type="button">Dzisiaj</button>
+          <button class="btn round line" id="next" type="button" aria-label="Następny dzień"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <form class="three" id="three" novalidate>
+        <div class="fld" data-f="k">
+          <label for="in-k">Kalorie</label>
+          <div class="num"><input id="in-k" inputmode="numeric" autocomplete="off" enterkeyhint="next" placeholder="0" aria-describedby="n-k"><span>kcal</span></div>
+          <div class="meter"><i></i></div>
+          <p id="n-k" class="note"></p>
+          <div class="chips"><button type="button" data-add="100">+100</button><button type="button" data-add="250">+250</button><button type="button" data-add="500">+500</button></div>
+        </div>
+        <div class="fld" data-f="p">
+          <label for="in-p">Białko</label>
+          <div class="num"><input id="in-p" inputmode="numeric" autocomplete="off" enterkeyhint="next" placeholder="0" aria-describedby="n-p"><span>g</span></div>
+          <div class="meter"><i></i></div>
+          <p id="n-p" class="note"></p>
+          <div class="chips"><button type="button" data-add="10">+10</button><button type="button" data-add="25">+25</button><button type="button" data-add="40">+40</button></div>
+        </div>
+        <div class="fld" data-f="w">
+          <label for="in-w">Waga</label>
+          <div class="num"><input id="in-w" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,0" aria-describedby="n-w"><span>kg</span></div>
+          <div class="meter"><i></i></div>
+          <p id="n-w" class="note"></p>
+          <div class="chips"><button type="button" data-add="-0.1">−0,1</button><button type="button" data-add="0.1">+0,1</button><button type="button" data-add="0.5">+0,5</button></div>
+        </div>
+      </form>
+      <div class="sups" id="sups" role="group" aria-label="Suplementy"></div>
+    </section>
+
+    <section class="band soft" id="tydzien">
+      <h2 id="weektitle"></h2>
+      <div class="split">
+        <div class="stats" id="stats"></div>
+        <div class="chartbox">
+          <div class="seg" id="metric" role="group" aria-label="Co pokazać na wykresie">
+            <button type="button" data-m="k">Kalorie</button><button type="button" data-m="p">Białko</button><button type="button" data-m="w">Waga</button>
+          </div>
+          <div id="weekchart" class="chart"></div>
+        </div>
+      </div>
+
+      <h2 class="sub">Jak minął tydzień?</h2>
+      <div class="check" id="check">
+        <div class="cell"><span class="lab" id="l-gym">Treningi na siłowni</span>
+          <div class="step" role="group" aria-labelledby="l-gym"><button type="button" data-step="gym" data-by="-1" aria-label="Mniej treningów">−</button><output id="o-gym">0</output><button type="button" data-step="gym" data-by="1" aria-label="Więcej treningów">+</button></div></div>
+        <div class="cell"><label for="c-steps">Kroki w tygodniu</label><input id="c-steps" data-w="steps" inputmode="numeric" autocomplete="off" placeholder="np. 60 000"></div>
+        <div class="cell"><label for="c-cardio">Cardio</label><input id="c-cardio" data-w="cardio" maxlength="200" autocomplete="off" placeholder="np. 2 × 30 min bieżnia"></div>
+        <div class="cell"><label for="c-other">Inne aktywności</label><input id="c-other" data-w="other" maxlength="200" autocomplete="off" placeholder="np. basen, spacer"></div>
+        <div class="cell rate" data-r="mood"><label for="r-mood">Samopoczucie</label><output for="r-mood"></output><div class="ten"><div class="bars" aria-hidden="true"></div><input type="range" id="r-mood" min="0" max="10" step="1"></div></div>
+        <div class="cell rate" data-r="sleep"><label for="r-sleep">Sen</label><output for="r-sleep"></output><div class="ten"><div class="bars" aria-hidden="true"></div><input type="range" id="r-sleep" min="0" max="10" step="1"></div></div>
+        <div class="cell rate" data-r="self"><label for="r-self">Ocena swoich działań</label><output for="r-self"></output><div class="ten"><div class="bars" aria-hidden="true"></div><input type="range" id="r-self" min="0" max="10" step="1"></div></div>
+        <div class="cell wide"><label for="c-note">Dodatkowe info dla trenera</label><textarea id="c-note" data-w="note" rows="3" maxlength="2000" placeholder="Co poszło dobrze, co przeszkadzało, o co chcesz zapytać"></textarea></div>
+      </div>
+    </section>
+
+    <section class="band dark" id="pomiary">
+      <div class="head">
+        <h2>Pomiary obwodów</h2>
+        <div class="tabs" id="mtabs" role="group" aria-label="Terminy pomiarów"></div>
+      </div>
+      <div class="measure">
+        <figure><svg id="body" viewBox="0 0 220 470" role="img" aria-label="Sylwetka z zaznaczonym miejscem pomiaru"></svg></figure>
+        <div>
+          <div class="mdate" id="mdate"></div>
+          <div class="mlist" id="mlist"></div>
+        </div>
+      </div>
+      <div id="mtable"></div>
+    </section>
+
+    <section class="band" id="droga">
+      <h2 id="roadtitle">Cała droga</h2>
+      <p class="key"><span>waga każdego dnia</span><span>średnia tygodnia</span></p>
+      <div id="roadchart" class="chart tall"></div>
+      <div id="roadtable"></div>
+    </section>
+  </div>
+</main>
+
+<footer class="band foot">
+  <p class="tag">#stayrelentless</p>
+  <p>Dane zapisują się w przeglądarce na tym urządzeniu i nigdzie nie są wysyłane. Co jakiś czas zapisz kopię w menu.</p>
+</footer>
+
+<dialog id="d-plan"><form method="dialog" id="planform" novalidate>
+  <h2>Plan</h2>
+  <div class="grid2">
+    <label>Imię<input id="p-name" maxlength="40" autocomplete="off"></label>
+    <label>Start<input id="p-start" type="date"></label>
+    <label class="wide">Aktualny cel<input id="p-goal" maxlength="120" autocomplete="off" placeholder="np. redukcja"></label>
+    <label>Kalorie (kcal)<input id="p-kcal" inputmode="numeric" autocomplete="off"></label>
+    <label>Białko (g)<input id="p-p" inputmode="numeric" autocomplete="off"></label>
+    <label>Tłuszcze (g)<input id="p-f" inputmode="numeric" autocomplete="off"></label>
+    <label>Węglowodany (g)<input id="p-c" inputmode="numeric" autocomplete="off"></label>
+  </div>
+  <h3>Suplementy</h3>
+  <div id="p-sups"></div>
+  <button class="btn line" type="button" id="p-addsup">Dodaj suplement</button>
+  <p class="err" id="p-err" role="alert"></p>
+  <div class="row end"><button class="btn line" type="button" data-close>Anuluj</button><button class="btn" type="submit">Zapisz plan</button></div>
+</form></dialog>
+
+<dialog id="d-share">
+  <h2>Raport dla trenera</h2>
+  <pre id="report" tabindex="0"></pre>
+  <div class="row">
+    <button class="btn" type="button" id="s-send">Wyślij</button>
+    <button class="btn line" type="button" id="s-copy">Kopiuj tekst</button>
+    <button class="btn line" type="button" id="s-link">Kopiuj link z podglądem</button>
+    <button class="btn line" type="button" id="s-csv">Pobierz CSV</button>
+  </div>
+  <p class="note">Link z podglądem zawiera wszystkie Twoje wpisy. Kto go dostanie, ten je zobaczy.</p>
+  <div class="row end"><button class="btn line" type="button" data-close>Zamknij</button></div>
+</dialog>
+
+<dialog id="d-menu">
+  <h2>Więcej</h2>
+  <div class="menu">
+    <button type="button" data-do="plan">Edytuj plan</button>
+    <button type="button" data-do="demo" id="m-demo">Zobacz demo</button>
+    <button type="button" data-do="sound" id="m-sound" aria-pressed="false">Dźwięk talerzy: wyłączony</button>
+    <button type="button" data-do="backup">Zapisz kopię do pliku</button>
+    <button type="button" data-do="restore">Wczytaj kopię z pliku</button>
+    <button type="button" data-do="paste">Wklej link z danymi</button>
+    <button type="button" data-do="wipe" id="m-wipe">Usuń wszystkie dane</button>
+  </div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <div class="row end"><button class="btn line" type="button" data-close>Zamknij</button></div>
+</dialog>
+
+<dialog id="d-paste"><form id="pasteform" novalidate>
+  <h2>Wklej link z danymi</h2>
+  <label for="paste">Link z podglądem albo link startowy</label>
+  <textarea id="paste" rows="4" autocomplete="off"></textarea>
+  <p class="err" id="paste-err" role="alert"></p>
+  <div class="row end"><button class="btn line" type="button" data-close>Anuluj</button><button class="btn" type="submit">Otwórz</button></div>
+</form></dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
